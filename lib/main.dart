@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'screens/announcements_screen.dart';
 import 'screens/auth/login_screen.dart';
 import 'theme/theme_controller.dart';
 
@@ -19,6 +20,9 @@ class EleesaApp extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           theme: eleesaTheme.buildThemeData(),
           home: const LoginScreen(),
+          routes: {
+            '/announcements': (context) => const AnnouncementsScreen(),
+          },
         );
       },
     );

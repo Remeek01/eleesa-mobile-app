@@ -13,6 +13,8 @@ import '../settings/settings_screen.dart';
 import '../wave3/wave3_hub_screen.dart';
 import '../wave4/wave4_community_hub.dart';
 import '../wave5/wave5_tools_hub.dart';
+import '../announcements_screen.dart';
+
 
 class RoleBasedDashboard extends StatefulWidget {
   final EleesaUser user;
@@ -215,6 +217,19 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
             ),
             actions: [
               IconButton(
+                tooltip: 'Department Notices',
+                icon: Icon(
+                  Icons.notifications_outlined,
+                  color: p.accent,
+                ),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const AnnouncementsScreen(),
+                  ),
+                ),
+              ),
+              IconButton(
                 tooltip: 'Toggle Theme',
                 icon: Icon(
                   p.isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
@@ -227,27 +242,7 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
                 icon: Icon(Icons.refresh, color: p.textSecondary),
                 onPressed: _initHub,
               ),
-              Padding(
-                padding: const EdgeInsets.only(right: 10),
-                child: GestureDetector(
-                  onTap: () => setState(() => _bottomTab = 4),
-                  child: CircleAvatar(
-                    radius: 16,
-                    backgroundColor: p.accent.withValues(alpha: 0.2),
-                    child: Text(
-                      displayName.isNotEmpty
-                          ? displayName[0].toUpperCase()
-                          : 'E',
-                      style: TextStyle(
-                        color: p.accent,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ]  
           ),
           drawer: _buildCategorizedDrawer(p, displayName),
           body: _buildBodyForTab(p, displayName),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../services/auth_service.dart';
 import '../../theme/theme_controller.dart';
+import '../announcements_screen.dart';
 import '../dashboards/role_router.dart';
 import '../visitor/visitor_portal_screen.dart';
 import 'signup_screen.dart';
@@ -246,6 +247,31 @@ class _LoginScreenState extends State<LoginScreen> {
                           icon: Icon(Icons.explore_outlined, color: p.accent),
                           label: Text(
                             'Continue as Visitor (About, Programs & Staff)',
+                            style: TextStyle(
+                              color: p.textPrimary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(color: p.border),
+                            backgroundColor: p.surface,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          onPressed: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const AnnouncementsScreen(),
+                            ),
+                          ),
+                          icon: Icon(Icons.campaign_outlined, color: p.accent),
+                          label: Text(
+                            'Department Notices & Events',
                             style: TextStyle(
                               color: p.textPrimary,
                               fontWeight: FontWeight.w600,
