@@ -1,140 +1,142 @@
-import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../models/announcement.dart';
 
 class ApiService {
-  static const String baseUrl = 'https://eleesa-backend.onrender.com/api';
+  static const String baseUrl = 'https://eleesa-backend.onrender.com';
 
-  final Map<String, String> _headers = {
-    'Content-Type': 'application/json',
-    'Accept': 'application/json',
-  };
+  Future<List<Announcement>> fetchNotices({String? userEmail}) async {
+    final uri = Uri.parse('$baseUrl/api/wave4/notices');
+    final response = await http
+        .get(uri, headers: {'Accept': 'application/json'})
+        .timeout(const Duration(seconds: 45));
 
-  Uri _buildUri(String endpoint, [Map<String, String>? queryParams]) {
-    final uri = Uri.parse('$baseUrl$endpoint');
-    if (queryParams != null && queryParams.isNotEmpty) {
-      return uri.replace(queryParameters: queryParams);
-    }
-    return uri;
-  }
-
-  Future<dynamic> _sendWithWakeupFeedback({
-    required Future<http.Response> Function() requestFn,
-    void Function(String status)? onStatusChange,
-  }) async {
-    Timer? wakeupTimer;
-    Timer? slowWakeupTimer;
-
-    if (onStatusChange != null) {
-      wakeupTimer = Timer(const Duration(seconds: 3), () {
-        onStatusChange('Waking up ELEESA server...');
-      });
-      slowWakeupTimer = Timer(const Duration(seconds: 12), () {
-        onStatusChange('Energizing Render instance & database link...');
-      });
+    if (response.statusCode != 200) {
+      throw Exception('Failed to load notices (${response.statusCode})');
     }
 
-    try {
-      final response = await requestFn().timeout(const Duration(seconds: 60));
-      return _handleResponse(response);
-    } on TimeoutException {
-      throw Exception('Server took too long to wake up. Please tap again.');
-    } finally {
-      wakeupTimer?.cancel();
-      slowWakeupTimer?.cancel();
-    }
-  }
-
-  Future<dynamic> get(
-    String endpoint, {
-    Map<String, String>? queryParams,
-    void Function(String status)? onStatusChange,
-  }) {
-    final uri = _buildUri(endpoint, queryParams);
-    return _sendWithWakeupFeedback(
-      requestFn: () => http.get(uri, headers: _headers),
-      onStatusChange: onStatusChange,
-    );
-  }
-
-  Future<dynamic> post(
-    String endpoint,
-    Map<String, dynamic> body, {
-    void Function(String status)? onStatusChange,
-  }) {
-    final uri = _buildUri(endpoint);
-    return _sendWithWakeupFeedback(
-      requestFn: () =>
-          http.post(uri, headers: _headers, body: jsonEncode(body)),
-      onStatusChange: onStatusChange,
-    );
-  }
-
-  Future<dynamic> put(
-    String endpoint,
-    Map<String, dynamic> body, {
-    void Function(String status)? onStatusChange,
-  }) {
-    final uri = _buildUri(endpoint);
-    return _sendWithWakeupFeedback(
-      requestFn: () =>
-          http.put(uri, headers: _headers, body: jsonEncode(body)),
-      onStatusChange: onStatusChange,
-    );
-  }
-
-  Future<dynamic> delete(
-    String endpoint, {
-    Map<String, String>? queryParams,
-    void Function(String status)? onStatusChange,
-  }) {
-    final uri = _buildUri(endpoint, queryParams);
-    return _sendWithWakeupFeedback(
-      requestFn: () => http.delete(uri, headers: _headers),
-      onStatusChange: onStatusChange,
-    );
-  }
-
-  dynamic _handleResponse(http.Response response) {
-    dynamic decoded;
-    if (response.body.isNotEmpty) {
-      try {
-        decoded = jsonDecode(response.body);
-      } catch (_) {
-        if (response.statusCode >= 200 && response.statusCode < 300) {
-          return response.body;
-        }
-        throw Exception('Server error (${response.statusCode}). Please try again.');
-      }
+    final decoded = jsonDecode(response.body);
+    final List<dynamic> rawList;
+    if (decoded is List) {
+      rawList = decoded;
+    } else if (decoded is Map && decoded['notices'] is List) {
+      rawList = decoded['notices'] as List<dynamic>;
+    } else if (decoded is Map && decoded['data'] is List) {
+      rawList = decoded['data'] as List<dynamic>;
+    } else {
+      rawList = <dynamic>[];
     }
 
-    if (response.statusCode >= 200 && response.statusCode < 300) {
-      return decoded;
-    }
-
-    if (decoded is Map<String, dynamic>) {
-      throw Exception(
-        decoded['message'] ??
-            decoded['detail'] ??
-            'Request failed (${response.statusCode})',
-      );
-    }
-    throw Exception('Request failed (${response.statusCode})');
-  }
-
-  Future<List<Announcement>> fetchAnnouncements({
-    void Function(String status)? onStatusChange,
-  }) async {
-    final data = await get('/wave4/notices', onStatusChange: onStatusChange);
-
-    final List<dynamic> items =
-        (data is Map<String, dynamic> && data['notices'] is List)
-            ? data['notices'] as List<dynamic>
-            : (data is List ? data : []);
-
-    return items
-        .map((item) => Announcement.fromJson(item as Map<String, dynamic>))
+    return rawList
+        .whereType()
+        .map(
+          (item) => Announcement.fromJson(
+            JsonMap.from(item),
+            currentUserEmail: userEmail,
+          ),
+        )
         .toList();
+  }
+
+  Future<Announcement> createNotice({
+    required String title,
+    required String content,
+    required String category,
+    required String authorName,
+    required String authorRole,
+    String? eventDate,
+  }) async {
+    final uri = Uri.parse('$baseUrl/api/wave4/notices');
+    final payload = <String, dynamic>{
+      'title': title.trim(),
+      'content': content.trim(),
+      'body': content.trim(),
+      'category': category.trim(),
+      'author_name': authorName.trim(),
+      'posted_by': authorName.trim(),
+      'author_role': authorRole.trim(),
+      if (eventDate != null && eventDate.trim().isNotEmpty)
+        'event_date': eventDate.trim(),
+    };
+
+    final response = await http
+        .post(
+          uri,
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(payload),
+        )
+        .timeout(const Duration(seconds: 45));
+
+    if (response.statusCode != 200 && response.statusCode != 201) {
+      String msg = 'Failed to publish notice (${response.statusCode})';
+      try {
+        final err = jsonDecode(response.body);
+        if (err is Map && err['message'] != null) {
+          msg = err['message'].toString();
+        }
+      } catch (_) {}
+      throw Exception(msg);
+    }
+
+    final decoded = jsonDecode(response.body);
+    if (decoded is Map) {
+      final rawNotice = decoded['notice'] is Map
+          ? JsonMap.from(decoded['notice'] as Map)
+          : JsonMap.from(decoded);
+      return Announcement.fromJson(rawNotice);
+    }
+
+    return Announcement(
+      id: DateTime.now().millisecondsSinceEpoch,
+      title: title.trim(),
+      content: content.trim(),
+      category: category.trim(),
+      authorName: authorName.trim(),
+      authorRole: authorRole.trim(),
+      eventDate: eventDate?.trim(),
+      createdAt: DateTime.now().toIso8601String(),
+    );
+  }
+
+  Future<JsonMap> toggleNoticeRsvp({
+    required int noticeId,
+    required String userEmail,
+    required String userName,
+  }) async {
+    final uri = Uri.parse('$baseUrl/api/wave4/notices/$noticeId/rsvp');
+    final response = await http
+        .post(
+          uri,
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode({
+            'email': userEmail.trim(),
+            'user_email': userEmail.trim(),
+            'full_name': userName.trim(),
+          }),
+        )
+        .timeout(const Duration(seconds: 45));
+
+    if (response.statusCode != 200 && response.statusCode != 201) {
+      String msg = 'Could not update RSVP (${response.statusCode})';
+      try {
+        final err = jsonDecode(response.body);
+        if (err is Map && err['message'] != null) {
+          msg = err['message'].toString();
+        }
+      } catch (_) {}
+      throw Exception(msg);
+    }
+
+    final decoded = jsonDecode(response.body);
+    if (decoded is Map) {
+      return JsonMap.from(decoded);
+    }
+    return <String, dynamic>{};
   }
 }

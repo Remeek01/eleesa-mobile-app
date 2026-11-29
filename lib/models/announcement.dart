@@ -1,50 +1,83 @@
+typedef JsonMap = Map<String, dynamic>;
+
 class Announcement {
-  final int noticeId;
+  final int id;
   final String title;
+  final String content;
   final String category;
-  final String eventDate;
-  final String venue;
-  final String body;
-  final String postedBy;
+  final String authorName;
+  final String authorRole;
+  final String? eventDate;
+  final String createdAt;
   final int rsvpCount;
-  final DateTime? createdAt;
+  final bool isAttending;
 
   const Announcement({
-    required this.noticeId,
+    required this.id,
     required this.title,
+    required this.content,
     required this.category,
-    required this.eventDate,
-    required this.venue,
-    required this.body,
-    required this.postedBy,
-    required this.rsvpCount,
-    this.createdAt,
+    required this.authorName,
+    required this.authorRole,
+    this.eventDate,
+    required this.createdAt,
+    this.rsvpCount = 0,
+    this.isAttending = false,
   });
 
-  factory Announcement.fromJson(Map<String, dynamic> json) {
+  factory Announcement.fromJson(JsonMap json, {String? currentUserEmail}) {
+    final rawId = json['id'] ?? json['notice_id'] ?? 0;
+    final parsedId =
+        rawId is int ? rawId : int.tryParse(rawId.toString()) ?? 0;
+
+    final rawRsvp =
+        json['rsvp_count'] ?? json['rsvps'] ?? json['attendees_count'] ?? 0;
+    final parsedRsvp =
+        rawRsvp is int ? rawRsvp : int.tryParse(rawRsvp.toString()) ?? 0;
+
+    bool attending = json['is_attending'] == true || json['rsvped'] == true;
+    final attendeesList = json['attendees'] ?? json['rsvp_emails'];
+    if (!attending &&
+        currentUserEmail != null &&
+        currentUserEmail.isNotEmpty &&
+        attendeesList is List) {
+      final lowerEmail = currentUserEmail.trim().toLowerCase();
+      attending = attendeesList
+          .any((e) => e.toString().trim().toLowerCase() == lowerEmail);
+    }
+
     return Announcement(
-      noticeId: int.tryParse(json['notice_id'].toString()) ?? 0,
-      title: (json['title'] ?? '').toString(),
-      category: (json['category'] ?? 'Department Notice').toString(),
-      eventDate: (json['event_date'] ?? '').toString(),
-      venue: (json['venue'] ?? '').toString(),
-      body: (json['body'] ?? '').toString(),
-      postedBy: (json['posted_by'] ?? '').toString(),
-      rsvpCount: int.tryParse((json['rsvp_count'] ?? 0).toString()) ?? 0,
-      createdAt: json['created_at'] != null
-          ? DateTime.tryParse(json['created_at'].toString())
-          : null,
+      id: parsedId,
+      title: (json['title'] ?? 'Department Notice').toString(),
+      content: (json['content'] ?? json['body'] ?? json['description'] ?? '')
+          .toString(),
+      category: (json['category'] ?? 'General').toString(),
+      authorName:
+          (json['author_name'] ?? json['posted_by'] ?? 'ELEESA Secretariat')
+              .toString(),
+      authorRole: (json['author_role'] ?? 'executive').toString(),
+      eventDate: json['event_date']?.toString(),
+      createdAt: (json['created_at'] ?? json['date'] ?? '').toString(),
+      rsvpCount: parsedRsvp,
+      isAttending: attending,
     );
   }
 
-  Map<String, dynamic> toJson() {
-    return {
-      'title': title,
-      'category': category,
-      'event_date': eventDate,
-      'venue': venue,
-      'body': body,
-      'posted_by': postedBy,
-    };
+  Announcement copyWith({
+    int? rsvpCount,
+    bool? isAttending,
+  }) {
+    return Announcement(
+      id: id,
+      title: title,
+      content: content,
+      category: category,
+      authorName: authorName,
+      authorRole: authorRole,
+      eventDate: eventDate,
+      createdAt: createdAt,
+      rsvpCount: rsvpCount ?? this.rsvpCount,
+      isAttending: isAttending ?? this.isAttending,
+    );
   }
 }

@@ -1,87 +1,788 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../models/announcement.dart';
 import '../services/api_service.dart';
+import '../theme/theme_controller.dart';
+import '../widgets/electric_glass_nav.dart';
 
 class AnnouncementsScreen extends StatefulWidget {
-  const AnnouncementsScreen({super.key});
+  final String userRole;
+  final String userName;
+  final String userEmail;
+
+  const AnnouncementsScreen({
+    super.key,
+    this.userRole = 'visitor',
+    this.userName = 'Visitor',
+    this.userEmail = '',
+  });
 
   @override
   State<AnnouncementsScreen> createState() => _AnnouncementsScreenState();
 }
 
 class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
-  final ApiService _apiService = ApiService();
-  late Future<List<Announcement>> _announcementsFuture;
+  final _apiService = ApiService();
+  final Set<int> _rsvpBusyIds = <int>{};
+
+  List<Announcement> _notices = [];
+  String _selectedCategory = 'All';
+  bool _loading = true;
+  String? _error;
+
+  static const List<String> _categories = [
+    'All',
+    'Academic',
+    'IEEE / GhIE',
+    'Event',
+    'Urgent',
+  ];
+
+  bool get _canPublish {
+    final r = widget.userRole.toLowerCase().trim();
+    return r == 'executive' ||
+        r == 'lecturer' ||
+        r == 'hod_admin' ||
+        r == 'hodadmin' ||
+        r == 'hod';
+  }
+
+  bool get _isLoggedIn => widget.userEmail.trim().isNotEmpty;
 
   @override
   void initState() {
     super.initState();
-    // Trigger the API call once when the screen initializes
-    _announcementsFuture = _apiService.fetchAnnouncements();
+    _loadNotices();
   }
 
-  void _retry() {
+  Future<void> _loadNotices() async {
     setState(() {
-      _announcementsFuture = _apiService.fetchAnnouncements();
+      _loading = true;
+      _error = null;
     });
+
+    try {
+      final items = await _apiService.fetchNotices(
+        userEmail: _isLoggedIn ? widget.userEmail : null,
+      );
+      if (!mounted) return;
+      setState(() {
+        _notices = items;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString().replaceFirst('Exception: ', '');
+      });
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _handleRsvpTap(Announcement notice) async {
+    if (!_isLoggedIn) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Sign in to your ELEESA Hub account to RSVP for events.'),
+        ),
+      );
+      return;
+    }
+
+    if (_rsvpBusyIds.contains(notice.id)) return;
+    HapticFeedback.selectionClick();
+
+    final index = _notices.indexWhere((n) => n.id == notice.id);
+    if (index == -1) return;
+
+    final previous = _notices[index];
+    final nextAttending = !previous.isAttending;
+    final nextCount =
+        (previous.rsvpCount + (nextAttending ? 1 : -1)).clamp(0, 99999);
+
+    setState(() {
+      _rsvpBusyIds.add(notice.id);
+      _notices[index] = previous.copyWith(
+        isAttending: nextAttending,
+        rsvpCount: nextCount,
+      );
+    });
+
+    try {
+      final res = await _apiService.toggleNoticeRsvp(
+        noticeId: notice.id,
+        userEmail: widget.userEmail,
+        userName: widget.userName,
+      );
+
+      if (!mounted) return;
+      final serverCount =
+          res['rsvp_count'] ?? res['rsvps'] ?? res['attendees_count'];
+      final serverAttending = res['is_attending'] ?? res['rsvped'];
+
+      setState(() {
+        final currentIdx = _notices.indexWhere((n) => n.id == notice.id);
+        if (currentIdx != -1) {
+          _notices[currentIdx] = _notices[currentIdx].copyWith(
+            rsvpCount: serverCount is int
+                ? serverCount
+                : int.tryParse(serverCount?.toString() ?? '') ?? nextCount,
+            isAttending:
+                serverAttending is bool ? serverAttending : nextAttending,
+          );
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        final rollbackIdx = _notices.indexWhere((n) => n.id == notice.id);
+        if (rollbackIdx != -1) {
+          _notices[rollbackIdx] = previous;
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _rsvpBusyIds.remove(notice.id));
+      }
+    }
+  }
+
+  void _openComposerSheet(EleesaPalette p) {
+    final formKey = GlobalKey<FormState>();
+    final titleCtrl = TextEditingController();
+    final contentCtrl = TextEditingController();
+    final eventDateCtrl = TextEditingController();
+    String chosenCategory = 'Academic';
+    bool submitting = false;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            final bottomPadding = MediaQuery.of(context).viewInsets.bottom;
+
+            return Padding(
+              padding: EdgeInsets.only(bottom: bottomPadding),
+              child: ClipRRect(
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(24)),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+                    decoration: BoxDecoration(
+                      color: p.surface.withValues(alpha: 0.92),
+                      borderRadius:
+                          const BorderRadius.vertical(top: Radius.circular(24)),
+                      border: Border(
+                        top: BorderSide(
+                          color: p.accent.withValues(alpha: 0.5),
+                          width: 1.4,
+                        ),
+                      ),
+                    ),
+                    child: SingleChildScrollView(
+                      child: Form(
+                        key: formKey,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Center(
+                              child: Container(
+                                width: 42,
+                                height: 4,
+                                decoration: BoxDecoration(
+                                  color: p.textSecondary.withValues(alpha: 0.4),
+                                  borderRadius: BorderRadius.circular(99),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            Row(
+                              children: [
+                                Icon(Icons.bolt, color: p.accent, size: 22),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Broadcast Department Notice',
+                                    style: TextStyle(
+                                      color: p.textPrimary,
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: p.accent.withValues(alpha: 0.16),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    widget.userRole.toUpperCase(),
+                                    style: TextStyle(
+                                      color: p.accent,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 0.8,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+                            TextFormField(
+                              controller: titleCtrl,
+                              style: TextStyle(color: p.textPrimary),
+                              decoration: InputDecoration(
+                                labelText: 'Notice Headline',
+                                labelStyle: TextStyle(color: p.textSecondary),
+                                prefixIcon: Icon(Icons.title, color: p.accent),
+                                enabledBorder: OutlineInputBorder(
+                                  borderSide: BorderSide(color: p.border),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderSide:
+                                      BorderSide(color: p.accent, width: 1.5),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              validator: (v) =>
+                                  (v == null || v.trim().length < 4)
+                                      ? 'Enter a clear notice title'
+                                      : null,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              'CATEGORY',
+                              style: TextStyle(
+                                color: p.accent,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1.1,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children:
+                                  _categories.where((c) => c != 'All').map((cat) {
+                                final selected = chosenCategory == cat;
+                                return ChoiceChip(
+                                  label: Text(cat),
+                                  selected: selected,
+                                  selectedColor:
+                                      p.accent.withValues(alpha: 0.22),
+                                  backgroundColor: p.canvas,
+                                  side: BorderSide(
+                                    color: selected ? p.accent : p.border,
+                                  ),
+                                  labelStyle: TextStyle(
+                                    color:
+                                        selected ? p.accent : p.textSecondary,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                  ),
+                                  onSelected: (_) => setSheetState(
+                                    () => chosenCategory = cat,
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                            const SizedBox(height: 12),
+                            TextFormField(
+                              controller: eventDateCtrl,
+                              readOnly: true,
+                              style: TextStyle(color: p.textPrimary),
+                              decoration: InputDecoration(
+                                labelText: 'Event Date (Optional)',
+                                hintText: 'Tap to pick date if this is an event',
+                                hintStyle: TextStyle(
+                                  color: p.textSecondary,
+                                  fontSize: 12.5,
+                                ),
+                                labelStyle: TextStyle(color: p.textSecondary),
+                                prefixIcon: Icon(
+                                  Icons.event_outlined,
+                                  color: p.accent,
+                                ),
+                                suffixIcon: eventDateCtrl.text.isNotEmpty
+                                    ? IconButton(
+                                        icon: Icon(
+                                          Icons.clear,
+                                          color: p.textSecondary,
+                                          size: 18,
+                                        ),
+                                        onPressed: () => setSheetState(
+                                          () => eventDateCtrl.clear(),
+                                        ),
+                                      )
+                                    : null,
+                                enabledBorder: OutlineInputBorder(
+                                  borderSide: BorderSide(color: p.border),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderSide:
+                                      BorderSide(color: p.accent, width: 1.5),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              onTap: () async {
+                                final picked = await showDatePicker(
+                                  context: context,
+                                  initialDate: DateTime.now(),
+                                  firstDate: DateTime(2025),
+                                  lastDate: DateTime(2030),
+                                );
+                                if (picked != null) {
+                                  final formatted =
+                                      '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
+                                  setSheetState(
+                                    () => eventDateCtrl.text = formatted,
+                                  );
+                                }
+                              },
+                            ),
+                            const SizedBox(height: 12),
+                            TextFormField(
+                              controller: contentCtrl,
+                              maxLines: 4,
+                              style: TextStyle(color: p.textPrimary),
+                              decoration: InputDecoration(
+                                labelText: 'Announcement Details',
+                                alignLabelWithHint: true,
+                                labelStyle: TextStyle(color: p.textSecondary),
+                                enabledBorder: OutlineInputBorder(
+                                  borderSide: BorderSide(color: p.border),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderSide:
+                                      BorderSide(color: p.accent, width: 1.5),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              validator: (v) =>
+                                  (v == null || v.trim().length < 10)
+                                      ? 'Please enter at least 10 characters'
+                                      : null,
+                            ),
+                            const SizedBox(height: 18),
+                            ElectricGlassButton(
+                              isPrimary: true,
+                              isLoading: submitting,
+                              icon: Icons.send_rounded,
+                              label: 'Publish Notice to Grid',
+                              accentColor: p.accent,
+                              textColor: p.textPrimary,
+                              surfaceColor: p.surface,
+                              onPressed: () async {
+                                if (!formKey.currentState!.validate()) return;
+                                setSheetState(() => submitting = true);
+                                try {
+                                  final created =
+                                      await _apiService.createNotice(
+                                    title: titleCtrl.text,
+                                    content: contentCtrl.text,
+                                    category: chosenCategory,
+                                    authorName: widget.userName,
+                                    authorRole: widget.userRole,
+                                    eventDate: eventDateCtrl.text,
+                                  );
+
+                                  if (!mounted) return;
+                                  setState(() {
+                                    _notices.insert(0, created);
+                                  });
+                                  Navigator.pop(sheetContext);
+                                  ScaffoldMessenger.of(this.context)
+                                      .showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Notice published live to ELEESA Hub!',
+                                      ),
+                                    ),
+                                  );
+                                } catch (e) {
+                                  setSheetState(() => submitting = false);
+                                  if (!mounted) return;
+                                  ScaffoldMessenger.of(this.context)
+                                      .showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        e
+                                            .toString()
+                                            .replaceFirst('Exception: ', ''),
+                                      ),
+                                      backgroundColor: Colors.red.shade700,
+                                    ),
+                                  );
+                                }
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Announcements')),
-      body: FutureBuilder<List<Announcement>>(
-        future: _announcementsFuture,
-        builder: (context, snapshot) {
-          // 1. Loading State
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
+    return AnimatedBuilder(
+      animation: eleesaTheme,
+      builder: (context, _) {
+        final p = eleesaTheme.paletteForRole(
+          widget.userRole == 'visitor' ? 'student' : widget.userRole,
+        );
 
-          // 2. Error State (catches timeouts and FastAPI HTTP errors)
-          if (snapshot.hasError) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Failed to load: ${snapshot.error}',
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 12),
-                    ElevatedButton(
-                      onPressed: _retry,
-                      child: const Text('Retry'),
-                    ),
-                  ],
+        final filteredNotices = _selectedCategory == 'All'
+            ? _notices
+            : _notices
+                .where(
+                  (n) => n.category
+                      .toLowerCase()
+                      .contains(_selectedCategory.toLowerCase()),
+                )
+                .toList();
+
+        return Scaffold(
+          backgroundColor: p.canvas,
+          appBar: AppBar(
+            backgroundColor: p.surface,
+            foregroundColor: p.textPrimary,
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Department Notices & Events',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: p.textPrimary,
+                  ),
+                ),
+                Text(
+                  _canPublish
+                      ? 'EXECUTIVE / STAFF BROADCAST MODE'
+                      : 'LIVE ELEESA & IEEE/GhIE FEED',
+                  style: TextStyle(
+                    fontSize: 9.5,
+                    letterSpacing: 1.0,
+                    fontWeight: FontWeight.w800,
+                    color: p.accent,
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              IconButton(
+                tooltip: 'Refresh Notices',
+                icon: Icon(Icons.refresh, color: p.accent),
+                onPressed: _loadNotices,
+              ),
+            ],
+          ),
+          floatingActionButton: _canPublish
+              ? FloatingActionButton.extended(
+                  backgroundColor: p.accent,
+                  foregroundColor: const Color(0xFF061018),
+                  icon: const Icon(Icons.add_alert_outlined),
+                  label: const Text(
+                    'Post Notice',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  onPressed: () => _openComposerSheet(p),
+                )
+              : null,
+          body: Column(
+            children: [
+              SizedBox(
+                height: 52,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  itemCount: _categories.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 8),
+                  itemBuilder: (context, idx) {
+                    final cat = _categories[idx];
+                    final selected = _selectedCategory == cat;
+                    return ChoiceChip(
+                      label: Text(cat),
+                      selected: selected,
+                      selectedColor: p.accent.withValues(alpha: 0.22),
+                      backgroundColor: p.surface,
+                      side: BorderSide(
+                        color: selected ? p.accent : p.border,
+                      ),
+                      labelStyle: TextStyle(
+                        color: selected ? p.accent : p.textSecondary,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                      onSelected: (_) =>
+                          setState(() => _selectedCategory = cat),
+                    );
+                  },
                 ),
               ),
-            );
-          }
+              Expanded(
+                child: _buildFeedBody(p, filteredNotices),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 
-          // 3. Success State
-          final announcements = snapshot.data ?? [];
-          if (announcements.isEmpty) {
-            return const Center(child: Text('No announcements yet.'));
-          }
+  Widget _buildFeedBody(EleesaPalette p, List<Announcement> items) {
+    if (_loading) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircularProgressIndicator(color: p.accent),
+            const SizedBox(height: 12),
+            Text(
+              'Syncing notices from ELEESA Grid...',
+              style: TextStyle(color: p.textSecondary, fontSize: 13),
+            ),
+          ],
+        ),
+      );
+    }
 
-          return ListView.builder(
-            itemCount: announcements.length,
-            itemBuilder: (context, index) {
-              final item = announcements[index];
-              return Card(
-                margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                child: ListTile(
-                  title: Text(item.title),
-                  subtitle: Text(
-                    '${item.category}${item.eventDate.isNotEmpty ? ' • ${item.eventDate}' : ''}\n${item.body}',
-                  ),
-                  isThreeLine: true,
+    if (_error != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.cloud_off_outlined, color: p.accent, size: 42),
+              const SizedBox(height: 10),
+              Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: p.textPrimary, fontSize: 14),
+              ),
+              const SizedBox(height: 14),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: p.accent,
+                  foregroundColor: const Color(0xFF061018),
                 ),
-              );
-            },
+                onPressed: _loadNotices,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Retry Connection'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (items.isEmpty) {
+      return Center(
+        child: Text(
+          'No notices found in this category.',
+          style: TextStyle(color: p.textSecondary, fontSize: 14),
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: _loadNotices,
+      color: p.accent,
+      child: ListView.builder(
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 96),
+        itemCount: items.length,
+        itemBuilder: (context, idx) {
+          final notice = items[idx];
+          final busy = _rsvpBusyIds.contains(notice.id);
+          final isUrgent = notice.category.toLowerCase().contains('urgent');
+          final badgeColor = isUrgent ? const Color(0xFFFFB703) : p.accent;
+
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: p.surface.withValues(alpha: 0.85),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: notice.isAttending
+                          ? p.accent.withValues(alpha: 0.65)
+                          : p.border,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: badgeColor.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              notice.category.toUpperCase(),
+                              style: TextStyle(
+                                color: badgeColor,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.8,
+                              ),
+                            ),
+                          ),
+                          const Spacer(),
+                          if (notice.eventDate != null &&
+                              notice.eventDate!.trim().isNotEmpty)
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.event_available_outlined,
+                                  size: 14,
+                                  color: p.accent,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  notice.eventDate!,
+                                  style: TextStyle(
+                                    color: p.accent,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        notice.title,
+                        style: TextStyle(
+                          color: p.textPrimary,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        notice.content,
+                        style: TextStyle(
+                          color: p.textSecondary,
+                          fontSize: 13.5,
+                          height: 1.45,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Divider(color: p.border, height: 1),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Posted by ${notice.authorName}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: p.textSecondary,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(20),
+                            onTap: busy ? null : () => _handleRsvpTap(notice),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: notice.isAttending
+                                    ? p.accent
+                                    : p.accent.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: p.accent.withValues(alpha: 0.7),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    notice.isAttending
+                                        ? Icons.check_circle
+                                        : Icons.how_to_reg_outlined,
+                                    size: 15,
+                                    color: notice.isAttending
+                                        ? const Color(0xFF061018)
+                                        : p.accent,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    notice.isAttending
+                                        ? 'Attending \u2022 ${notice.rsvpCount}'
+                                        : 'RSVP \u2022 ${notice.rsvpCount}',
+                                    style: TextStyle(
+                                      color: notice.isAttending
+                                          ? const Color(0xFF061018)
+                                          : p.accent,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           );
         },
       ),

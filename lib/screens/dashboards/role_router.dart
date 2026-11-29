@@ -237,7 +237,11 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
                 onPressed: () => Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => const AnnouncementsScreen(),
+                    builder: (_) => AnnouncementsScreen(
+                      userRole: _roleKey,
+                      userName: displayName,
+                      userEmail: widget.user.email,
+                    ),
                   ),
                 ),
               ),
