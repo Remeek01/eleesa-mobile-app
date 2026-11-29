@@ -249,11 +249,15 @@ class _VisitorPortalScreenState extends State<VisitorPortalScreen> {
         ),
         const SizedBox(height: 12),
         _sectionCard(
-          p,
-          kicker: 'HEAD OF DEPARTMENT MESSAGE',
-          title: 'Welcome to the ELEESA Digital Grid',
-          body: (_about['hod_message'] ?? '').toString(),
-        ),
+       p,
+       kicker: 'CAMPUS LOCATION & HOURS',
+       title:
+           (_about['location'] ?? 'Faculty of Engineering Block').toString(),
+       body:
+           'Office Hours: ${_about['office_hours'] ?? 'Mon - Fri, 8:00 AM - 5:00 PM'}\n'
+           'Email: ${_about['contact_email'] ?? 'eee.dept@umat.edu.gh'}\n'
+           'Phone: ${_about['contact_phone'] ?? '+233 (0) 312 320 324'}',
+     ),
         const SizedBox(height: 12),
         _sectionCard(
           p,

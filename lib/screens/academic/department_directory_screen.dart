@@ -3,6 +3,9 @@ import '../../services/academic_service.dart';
 import '../../services/profile_service.dart';
 import '../../theme/theme_controller.dart';
 
+typedef JsonMap = Map<String, dynamic>;
+typedef JsonMapList = List<JsonMap>;
+
 class DepartmentDirectoryScreen extends StatefulWidget {
   final String email;
   final String roleKey;
@@ -16,7 +19,8 @@ class DepartmentDirectoryScreen extends StatefulWidget {
   });
 
   @override
-  State<DepartmentDirectoryScreen> createState() => _DepartmentDirectoryScreenState();
+  State<DepartmentDirectoryScreen> createState() =>
+      _DepartmentDirectoryScreenState();
 }
 
 class _DepartmentDirectoryScreenState extends State<DepartmentDirectoryScreen> {
@@ -24,9 +28,9 @@ class _DepartmentDirectoryScreenState extends State<DepartmentDirectoryScreen> {
   final _profileService = ProfileService();
   late int _tab;
   bool _loading = true;
-  Map<String, dynamic> _dept = {};
-  List<Map<String, dynamic>> _programs = [];
-  List<Map<String, dynamic>> _staff = [];
+  JsonMap _dept = {};
+  JsonMapList _programs = [];
+  JsonMapList _staff = [];
 
   bool get _isHod => widget.roleKey == 'hod_admin';
   bool get _isStaff => widget.roleKey == 'lecturer' || _isHod;
@@ -36,6 +40,18 @@ class _DepartmentDirectoryScreenState extends State<DepartmentDirectoryScreen> {
     super.initState();
     _tab = widget.initialTab;
     _loadData();
+  }
+
+  JsonMapList _parseMapList(dynamic source) {
+    final result = <JsonMap>[];
+    if (source is Iterable) {
+      for (final item in source) {
+        if (item is Map) {
+          result.add(JsonMap.from(item));
+        }
+      }
+    }
+    return result;
   }
 
   Future<void> _loadData() async {
@@ -48,11 +64,15 @@ class _DepartmentDirectoryScreenState extends State<DepartmentDirectoryScreen> {
       if (!mounted) return;
       final ov = results[0];
       final pub = results[1];
-      final aboutFallback = Map<String, dynamic>.from(pub['about'] ?? {});
+      final rawAbout = pub['about'];
+      final aboutFallback =
+          rawAbout is Map ? JsonMap.from(rawAbout) : <String, dynamic>{};
+      final rawDept = ov['department'];
+
       setState(() {
-        _dept = Map<String, dynamic>.from(ov['department'] ?? aboutFallback);
-        _programs = List<Map<String, dynamic>>.from(aboutFallback['programs'] ?? []);
-        _staff = List<Map<String, dynamic>>.from(pub['staff'] ?? []);
+        _dept = rawDept is Map ? JsonMap.from(rawDept) : aboutFallback;
+        _programs = _parseMapList(aboutFallback['programs']);
+        _staff = _parseMapList(pub['staff']);
       });
     } catch (e) {
       if (mounted) {
@@ -76,7 +96,11 @@ class _DepartmentDirectoryScreenState extends State<DepartmentDirectoryScreen> {
           appBar: AppBar(
             backgroundColor: p.surface,
             foregroundColor: p.textPrimary,
-            title: Text(_tab == 0 ? 'About the Department' : 'Faculty & Staff Directory'),
+            title: Text(
+              _tab == 0
+                  ? 'About the Department'
+                  : 'Faculty & Staff Directory',
+            ),
             actions: [
               if (_tab == 0 && _isHod)
                 IconButton(
@@ -142,13 +166,23 @@ class _DepartmentDirectoryScreenState extends State<DepartmentDirectoryScreen> {
   }
 
   Widget _buildAbout(EleesaPalette p) {
+    final programsText = _programs.map((pr) {
+      final rawTracks = pr['tracks'];
+      final tracksStr = rawTracks is Iterable
+          ? rawTracks.map((t) => t.toString()).join(', ')
+          : '';
+      return '\u2022 ${pr['title'] ?? ''} ($tracksStr)';
+    }).join('\n\n');
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         _card(
           p,
           'DEPARTMENT OVERVIEW',
-          (_dept['department_name'] ?? 'Department of Electrical & Electronic Engineering').toString(),
+          (_dept['department_name'] ??
+                  'Department of Electrical & Electronic Engineering')
+              .toString(),
           '${_dept['institution'] ?? ''}\n\n${_dept['history'] ?? ''}',
         ),
         const SizedBox(height: 12),
@@ -170,9 +204,7 @@ class _DepartmentDirectoryScreenState extends State<DepartmentDirectoryScreen> {
           p,
           'PROGRAMS OFFERED',
           'Undergraduate & Postgraduate Tracks',
-          _programs
-              .map((pr) => '\u2022 ${pr['title']} (${(pr['tracks'] as List? ?? []).join(', ')})')
-              .join('\n\n'),
+          programsText,
         ),
         const SizedBox(height: 12),
         _card(
@@ -197,20 +229,31 @@ class _DepartmentDirectoryScreenState extends State<DepartmentDirectoryScreen> {
               icon: Icon(Icons.edit_outlined, color: p.accent),
               label: Text(
                 'Update My Courses Taught, Research & Consultation Hours',
-                style: TextStyle(color: p.accent, fontWeight: FontWeight.bold, fontSize: 12.5),
+                style: TextStyle(
+                  color: p.accent,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12.5,
+                ),
               ),
               style: OutlinedButton.styleFrom(
                 side: BorderSide(color: p.accent),
-                padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
+                padding:
+                    const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
               ),
             ),
           ),
         if (_staff.isEmpty)
-          _card(p, 'FACULTY REGISTRY', 'No Staff Profiles Yet', 'Lecturers and HoD appear here once their faculty profile is completed.')
+          _card(
+            p,
+            'FACULTY REGISTRY',
+            'No Staff Profiles Yet',
+            'Lecturers and HoD appear here once their faculty profile is completed.',
+          )
         else
           ..._staff.map((s) {
             final isHod = s['role'] == 'hod_admin';
-            final color = isHod ? const Color(0xFF10B981) : const Color(0xFFF59E0B);
+            final color =
+                isHod ? const Color(0xFF10B981) : const Color(0xFFF59E0B);
             final name = (s['full_name'] ?? 'Faculty').toString();
             return Container(
               margin: const EdgeInsets.only(bottom: 12),
@@ -230,7 +273,11 @@ class _DepartmentDirectoryScreenState extends State<DepartmentDirectoryScreen> {
                         backgroundColor: color.withValues(alpha: 0.2),
                         child: Text(
                           name.isNotEmpty ? name[0].toUpperCase() : 'F',
-                          style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 18),
+                          style: TextStyle(
+                            color: color,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 18,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -239,12 +286,22 @@ class _DepartmentDirectoryScreenState extends State<DepartmentDirectoryScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              (s['academic_title'] ?? 'LECTURER').toString().toUpperCase(),
-                              style: TextStyle(color: color, fontSize: 10.5, fontWeight: FontWeight.w800),
+                              (s['academic_title'] ?? 'LECTURER')
+                                  .toString()
+                                  .toUpperCase(),
+                              style: TextStyle(
+                                color: color,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                             Text(
                               name,
-                              style: TextStyle(color: p.textPrimary, fontSize: 15.5, fontWeight: FontWeight.bold),
+                              style: TextStyle(
+                                color: p.textPrimary,
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                             Text(
                               (s['email'] ?? '').toString(),
@@ -256,10 +313,28 @@ class _DepartmentDirectoryScreenState extends State<DepartmentDirectoryScreen> {
                     ],
                   ),
                   Divider(height: 18, color: p.border),
-                  _staffRow(p, 'Office Location', (s['office_location'] ?? 'Engineering Block').toString()),
-                  _staffRow(p, 'Courses Taught', (s['courses_taught'] ?? s['specialization'] ?? '').toString()),
-                  _staffRow(p, 'Research Interests', (s['research_interests'] ?? s['specialization'] ?? '').toString()),
-                  _staffRow(p, 'Consultation Hours', (s['office_hours'] ?? 'By Appointment').toString()),
+                  _staffRow(
+                    p,
+                    'Office Location',
+                    (s['office_location'] ?? 'Engineering Block').toString(),
+                  ),
+                  _staffRow(
+                    p,
+                    'Courses Taught',
+                    (s['courses_taught'] ?? s['specialization'] ?? '')
+                        .toString(),
+                  ),
+                  _staffRow(
+                    p,
+                    'Research Interests',
+                    (s['research_interests'] ?? s['specialization'] ?? '')
+                        .toString(),
+                  ),
+                  _staffRow(
+                    p,
+                    'Consultation Hours',
+                    (s['office_hours'] ?? 'By Appointment').toString(),
+                  ),
                 ],
               ),
             );
@@ -276,10 +351,20 @@ class _DepartmentDirectoryScreenState extends State<DepartmentDirectoryScreen> {
         children: [
           SizedBox(
             width: 130,
-            child: Text(label, style: TextStyle(color: p.textSecondary, fontSize: 12, fontWeight: FontWeight.w600)),
+            child: Text(
+              label,
+              style: TextStyle(
+                color: p.textSecondary,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
           Expanded(
-            child: Text(val, style: TextStyle(color: p.textPrimary, fontSize: 12.5)),
+            child: Text(
+              val,
+              style: TextStyle(color: p.textPrimary, fontSize: 12.5),
+            ),
           ),
         ],
       ),
@@ -297,63 +382,252 @@ class _DepartmentDirectoryScreenState extends State<DepartmentDirectoryScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(kicker, style: TextStyle(color: p.accent, fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 1.1)),
+          Text(
+            kicker,
+            style: TextStyle(
+              color: p.accent,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.1,
+            ),
+          ),
           const SizedBox(height: 6),
-          Text(title, style: TextStyle(color: p.textPrimary, fontSize: 16, fontWeight: FontWeight.bold)),
+          Text(
+            title,
+            style: TextStyle(
+              color: p.textPrimary,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
           const SizedBox(height: 8),
-          Text(body, style: TextStyle(color: p.textSecondary, fontSize: 13, height: 1.45)),
+          Text(
+            body,
+            style: TextStyle(
+              color: p.textSecondary,
+              fontSize: 13,
+              height: 1.45,
+            ),
+          ),
         ],
       ),
     );
   }
 
+  Widget _editorField(
+    EleesaPalette p,
+    TextEditingController ctrl,
+    String label, {
+    int maxLines = 1,
+    TextInputType? keyboardType,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: TextField(
+        controller: ctrl,
+        maxLines: maxLines,
+        keyboardType: keyboardType,
+        style: TextStyle(color: p.textPrimary, fontSize: 13.5),
+        decoration: InputDecoration(
+          labelText: label,
+          alignLabelWithHint: maxLines > 1,
+          labelStyle: TextStyle(color: p.textSecondary, fontSize: 12.5),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(color: p.border),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(color: p.accent, width: 1.4),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _openDeptEditor(EleesaPalette p) async {
-    final locCtrl = TextEditingController(text: (_dept['location'] ?? '').toString());
-    final hrsCtrl = TextEditingController(text: (_dept['office_hours'] ?? '').toString());
-    final hodCtrl = TextEditingController(text: (_dept['hod_message'] ?? '').toString());
-    final visCtrl = TextEditingController(text: (_dept['vision'] ?? '').toString());
-    final misCtrl = TextEditingController(text: (_dept['mission'] ?? '').toString());
+    final nameCtrl = TextEditingController(
+      text: (_dept['department_name'] ??
+              'Department of Electrical & Electronic Engineering')
+          .toString(),
+    );
+    final instCtrl = TextEditingController(
+      text: (_dept['institution'] ??
+              'University of Mines and Technology (UMaT)')
+          .toString(),
+    );
+    final histCtrl = TextEditingController(
+      text: (_dept['history'] ?? '').toString(),
+    );
+    final hodCtrl = TextEditingController(
+      text: (_dept['hod_message'] ?? '').toString(),
+    );
+    final visCtrl = TextEditingController(
+      text: (_dept['vision'] ?? '').toString(),
+    );
+    final misCtrl = TextEditingController(
+      text: (_dept['mission'] ?? '').toString(),
+    );
+    final locCtrl = TextEditingController(
+      text: (_dept['location'] ?? '').toString(),
+    );
+    final hrsCtrl = TextEditingController(
+      text: (_dept['office_hours'] ?? '').toString(),
+    );
+    final emailCtrl = TextEditingController(
+      text: (_dept['contact_email'] ?? 'eee.dept@umat.edu.gh').toString(),
+    );
+    final phoneCtrl = TextEditingController(
+      text: (_dept['contact_phone'] ?? '+233 (0) 312 320 324').toString(),
+    );
+    bool saving = false;
 
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: p.surface,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(18, 18, 18, MediaQuery.of(ctx).viewInsets.bottom + 20),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('HOD: EDIT DEPARTMENT PROFILE', style: TextStyle(color: p.accent, fontWeight: FontWeight.w800, fontSize: 11)),
-              const SizedBox(height: 10),
-              TextField(controller: locCtrl, style: TextStyle(color: p.textPrimary), decoration: const InputDecoration(labelText: 'Campus Location')),
-              const SizedBox(height: 8),
-              TextField(controller: hrsCtrl, style: TextStyle(color: p.textPrimary), decoration: const InputDecoration(labelText: 'Office Hours')),
-              const SizedBox(height: 8),
-              TextField(controller: hodCtrl, maxLines: 3, style: TextStyle(color: p.textPrimary), decoration: const InputDecoration(labelText: 'HoD Welcome Message')),
-              const SizedBox(height: 8),
-              TextField(controller: visCtrl, maxLines: 2, style: TextStyle(color: p.textPrimary), decoration: const InputDecoration(labelText: 'Vision Statement')),
-              const SizedBox(height: 8),
-              TextField(controller: misCtrl, maxLines: 2, style: TextStyle(color: p.textPrimary), decoration: const InputDecoration(labelText: 'Mission Statement')),
-              const SizedBox(height: 14),
-              FilledButton(
-                onPressed: () async {
-                  await _academicService.updateDepartmentInfo({
-                    'requester_email': widget.email,
-                    'location': locCtrl.text,
-                    'office_hours': hrsCtrl.text,
-                    'hod_message': hodCtrl.text,
-                    'vision': visCtrl.text,
-                    'mission': misCtrl.text,
-                  });
-                  if (ctx.mounted) Navigator.pop(ctx);
-                  await _loadData();
-                },
-                style: FilledButton.styleFrom(backgroundColor: p.accent, foregroundColor: const Color(0xFF061018)),
-                child: const Text('Publish Changes', style: TextStyle(fontWeight: FontWeight.bold)),
-              ),
-            ],
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => FractionallySizedBox(
+          heightFactor: 0.88,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              18,
+              16,
+              18,
+              MediaQuery.of(ctx).viewInsets.bottom + 20,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'HOD: EDIT FULL DEPARTMENT & VISITOR PORTAL',
+                  style: TextStyle(
+                    color: p.accent,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 11,
+                    letterSpacing: 1.0,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Expanded(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      children: [
+                        _editorField(p, nameCtrl, 'Department Name'),
+                        _editorField(p, instCtrl, 'Institution'),
+                        _editorField(
+                          p,
+                          histCtrl,
+                          'Department History & Overview',
+                          maxLines: 3,
+                        ),
+                        _editorField(
+                          p,
+                          hodCtrl,
+                          'HoD Welcome Message',
+                          maxLines: 3,
+                        ),
+                        _editorField(
+                          p,
+                          visCtrl,
+                          'Vision Statement',
+                          maxLines: 2,
+                        ),
+                        _editorField(
+                          p,
+                          misCtrl,
+                          'Mission Statement',
+                          maxLines: 2,
+                        ),
+                        _editorField(p, locCtrl, 'Campus Location'),
+                        _editorField(p, hrsCtrl, 'Office Hours'),
+                        _editorField(
+                          p,
+                          emailCtrl,
+                          'Department Contact Email',
+                          keyboardType: TextInputType.emailAddress,
+                        ),
+                        _editorField(
+                          p,
+                          phoneCtrl,
+                          'Department Contact Phone',
+                          keyboardType: TextInputType.phone,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                FilledButton(
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          setSheetState(() => saving = true);
+                          try {
+                            await _academicService.updateDepartmentInfo({
+                              'requester_email': widget.email,
+                              'department_name': nameCtrl.text.trim(),
+                              'institution': instCtrl.text.trim(),
+                              'history': histCtrl.text.trim(),
+                              'hod_message': hodCtrl.text.trim(),
+                              'vision': visCtrl.text.trim(),
+                              'mission': misCtrl.text.trim(),
+                              'location': locCtrl.text.trim(),
+                              'office_hours': hrsCtrl.text.trim(),
+                              'contact_email': emailCtrl.text.trim(),
+                              'contact_phone': phoneCtrl.text.trim(),
+                            });
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            await _loadData();
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Department info updated for students and visitors!',
+                                  ),
+                                ),
+                              );
+                            }
+                          } catch (e) {
+                            setSheetState(() => saving = false);
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    e
+                                        .toString()
+                                        .replaceFirst('Exception: ', ''),
+                                  ),
+                                  backgroundColor: Colors.red.shade700,
+                                ),
+                              );
+                            }
+                          }
+                        },
+                  style: FilledButton.styleFrom(
+                    backgroundColor: p.accent,
+                    foregroundColor: const Color(0xFF061018),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  child: saving
+                      ? const SizedBox(
+                          height: 18,
+                          width: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Color(0xFF061018),
+                          ),
+                        )
+                      : const Text(
+                          'Publish Changes to Grid & Visitor Portal',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -362,34 +636,77 @@ class _DepartmentDirectoryScreenState extends State<DepartmentDirectoryScreen> {
 
   Future<void> _openMyStaffEditor(EleesaPalette p) async {
     final me = _staff.firstWhere(
-      (s) => (s['email'] ?? '').toString().toLowerCase() == widget.email.toLowerCase(),
+      (s) =>
+          (s['email'] ?? '').toString().toLowerCase() ==
+          widget.email.toLowerCase(),
       orElse: () => {},
     );
-    final locCtrl = TextEditingController(text: (me['office_location'] ?? 'Engineering Block').toString());
-    final hrsCtrl = TextEditingController(text: (me['office_hours'] ?? 'Wed 2:00 PM - 4:00 PM').toString());
-    final coursesCtrl = TextEditingController(text: (me['courses_taught'] ?? '').toString());
-    final resCtrl = TextEditingController(text: (me['research_interests'] ?? '').toString());
+    final locCtrl = TextEditingController(
+      text: (me['office_location'] ?? 'Engineering Block').toString(),
+    );
+    final hrsCtrl = TextEditingController(
+      text: (me['office_hours'] ?? 'Wed 2:00 PM - 4:00 PM').toString(),
+    );
+    final coursesCtrl = TextEditingController(
+      text: (me['courses_taught'] ?? '').toString(),
+    );
+    final resCtrl = TextEditingController(
+      text: (me['research_interests'] ?? '').toString(),
+    );
 
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: p.surface,
       builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(18, 18, 18, MediaQuery.of(ctx).viewInsets.bottom + 20),
+        padding: EdgeInsets.fromLTRB(
+          18,
+          18,
+          18,
+          MediaQuery.of(ctx).viewInsets.bottom + 20,
+        ),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('UPDATE FACULTY DIRECTORY CARD', style: TextStyle(color: p.accent, fontWeight: FontWeight.w800, fontSize: 11)),
+              Text(
+                'UPDATE FACULTY DIRECTORY CARD',
+                style: TextStyle(
+                  color: p.accent,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 11,
+                ),
+              ),
               const SizedBox(height: 10),
-              TextField(controller: locCtrl, style: TextStyle(color: p.textPrimary), decoration: const InputDecoration(labelText: 'Office Location')),
+              TextField(
+                controller: locCtrl,
+                style: TextStyle(color: p.textPrimary),
+                decoration: const InputDecoration(labelText: 'Office Location'),
+              ),
               const SizedBox(height: 8),
-              TextField(controller: hrsCtrl, style: TextStyle(color: p.textPrimary), decoration: const InputDecoration(labelText: 'Consultation Hours')),
+              TextField(
+                controller: hrsCtrl,
+                style: TextStyle(color: p.textPrimary),
+                decoration:
+                    const InputDecoration(labelText: 'Consultation Hours'),
+              ),
               const SizedBox(height: 8),
-              TextField(controller: coursesCtrl, style: TextStyle(color: p.textPrimary), decoration: const InputDecoration(labelText: 'Courses Taught (e.g., EL 351, EL 454)')),
+              TextField(
+                controller: coursesCtrl,
+                style: TextStyle(color: p.textPrimary),
+                decoration: const InputDecoration(
+                  labelText: 'Courses Taught (e.g., EL 351, EL 454)',
+                ),
+              ),
               const SizedBox(height: 8),
-              TextField(controller: resCtrl, maxLines: 2, style: TextStyle(color: p.textPrimary), decoration: const InputDecoration(labelText: 'Research Interests')),
+              TextField(
+                controller: resCtrl,
+                maxLines: 2,
+                style: TextStyle(color: p.textPrimary),
+                decoration:
+                    const InputDecoration(labelText: 'Research Interests'),
+              ),
               const SizedBox(height: 14),
               FilledButton(
                 onPressed: () async {
@@ -403,8 +720,14 @@ class _DepartmentDirectoryScreenState extends State<DepartmentDirectoryScreen> {
                   if (ctx.mounted) Navigator.pop(ctx);
                   await _loadData();
                 },
-                style: FilledButton.styleFrom(backgroundColor: p.accent, foregroundColor: const Color(0xFF061018)),
-                child: const Text('Save Faculty Card', style: TextStyle(fontWeight: FontWeight.bold)),
+                style: FilledButton.styleFrom(
+                  backgroundColor: p.accent,
+                  foregroundColor: const Color(0xFF061018),
+                ),
+                child: const Text(
+                  'Save Faculty Card',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
               ),
             ],
           ),
