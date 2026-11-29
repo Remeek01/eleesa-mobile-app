@@ -44,4 +44,4 @@ jobs:
       - name: Patch iOS release
         env:
           SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
-        run: shorebird patch --platforms=ios --track=stable --release-version=latest --allow-asset-diffs
+        run: shorebird patch --platforms=ios --track=stable --release-version=latest --allow-asset-diffs --no-codesign
