@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'screens/announcements_screen.dart';
 import 'screens/auth/login_screen.dart';
 import 'theme/theme_controller.dart';
+import 'widgets/electric_glass_nav.dart';
 
 void main() {
   runApp(const EleesaApp());
@@ -19,6 +20,11 @@ class EleesaApp extends StatelessWidget {
           title: 'ELEESA Hub',
           debugShowCheckedModeBanner: false,
           theme: eleesaTheme.buildThemeData(),
+          builder: (context, child) {
+            return ElectricSparkOverlay(
+              child: child ?? const SizedBox.shrink(),
+            );
+          },
           home: const LoginScreen(),
           routes: {
             '/announcements': (context) => const AnnouncementsScreen(),

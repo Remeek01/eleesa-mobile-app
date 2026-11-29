@@ -1,6 +1,8 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../services/auth_service.dart';
 import '../../theme/theme_controller.dart';
+import '../../widgets/electric_glass_nav.dart';
 import '../announcements_screen.dart';
 import '../dashboards/role_router.dart';
 import '../visitor/visitor_portal_screen.dart';
@@ -126,165 +128,150 @@ class _LoginScreenState extends State<LoginScreen> {
                         const SizedBox(height: 12),
                         AnimatedCircuitStrip(accent: p.accent, height: 24),
                         const SizedBox(height: 22),
-                        Container(
-                          padding: const EdgeInsets.all(18),
-                          decoration: BoxDecoration(
-                            color: p.surface,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: p.border),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              TextFormField(
-                                controller: _emailController,
-                                keyboardType: TextInputType.emailAddress,
-                                style: TextStyle(color: p.textPrimary),
-                                decoration: InputDecoration(
-                                  labelText: 'Institutional or Personal Email',
-                                  labelStyle: TextStyle(color: p.textSecondary),
-                                  prefixIcon: Icon(Icons.email_outlined, color: p.accent),
-                                  enabledBorder: OutlineInputBorder(
-                                    borderSide: BorderSide(color: p.border),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  focusedBorder: OutlineInputBorder(
-                                    borderSide: BorderSide(color: p.accent),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(18),
+                          child: BackdropFilter(
+                            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                            child: Container(
+                              padding: const EdgeInsets.all(18),
+                              decoration: BoxDecoration(
+                                color: p.surface.withValues(alpha: 0.78),
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: p.accent.withValues(alpha: 0.35),
                                 ),
-                                validator: (v) => (v == null || !v.contains('@'))
-                                    ? 'Enter a valid email address'
-                                    : null,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: p.accent.withValues(alpha: 0.08),
+                                    blurRadius: 20,
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: 14),
-                              TextFormField(
-                                controller: _passwordController,
-                                obscureText: _obscurePassword,
-                                style: TextStyle(color: p.textPrimary),
-                                decoration: InputDecoration(
-                                  labelText: 'Password',
-                                  labelStyle: TextStyle(color: p.textSecondary),
-                                  prefixIcon: Icon(Icons.lock_outline, color: p.accent),
-                                  enabledBorder: OutlineInputBorder(
-                                    borderSide: BorderSide(color: p.border),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  focusedBorder: OutlineInputBorder(
-                                    borderSide: BorderSide(color: p.accent),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  suffixIcon: IconButton(
-                                    icon: Icon(
-                                      _obscurePassword
-                                          ? Icons.visibility
-                                          : Icons.visibility_off,
-                                      color: p.textSecondary,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  TextFormField(
+                                    controller: _emailController,
+                                    keyboardType: TextInputType.emailAddress,
+                                    style: TextStyle(color: p.textPrimary),
+                                    decoration: InputDecoration(
+                                      labelText: 'Institutional or Personal Email',
+                                      labelStyle:
+                                          TextStyle(color: p.textSecondary),
+                                      prefixIcon: Icon(Icons.email_outlined,
+                                          color: p.accent),
+                                      enabledBorder: OutlineInputBorder(
+                                        borderSide: BorderSide(color: p.border),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      focusedBorder: OutlineInputBorder(
+                                        borderSide: BorderSide(
+                                            color: p.accent, width: 1.6),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
                                     ),
-                                    onPressed: () => setState(
-                                      () => _obscurePassword = !_obscurePassword,
-                                    ),
+                                    validator: (v) =>
+                                        (v == null || !v.contains('@'))
+                                            ? 'Enter a valid email address'
+                                            : null,
                                   ),
-                                ),
-                                validator: (v) => (v == null || v.length < 6)
-                                    ? 'Password must be at least 6 characters'
-                                    : null,
-                              ),
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: TextButton(
-                                  onPressed: () => Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => const ForgotPasswordScreen(),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    'Forgot Password?',
-                                    style: TextStyle(color: p.accent),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              FilledButton(
-                                onPressed: _isLoading ? null : _handleLogin,
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: p.accent,
-                                  foregroundColor: const Color(0xFF061018),
-                                  padding: const EdgeInsets.symmetric(vertical: 15),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                                child: _isLoading
-                                    ? const SizedBox(
-                                        height: 20,
-                                        width: 20,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Color(0xFF061018),
+                                  const SizedBox(height: 14),
+                                  TextFormField(
+                                    controller: _passwordController,
+                                    obscureText: _obscurePassword,
+                                    style: TextStyle(color: p.textPrimary),
+                                    decoration: InputDecoration(
+                                      labelText: 'Password',
+                                      labelStyle:
+                                          TextStyle(color: p.textSecondary),
+                                      prefixIcon: Icon(Icons.lock_outline,
+                                          color: p.accent),
+                                      enabledBorder: OutlineInputBorder(
+                                        borderSide: BorderSide(color: p.border),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      focusedBorder: OutlineInputBorder(
+                                        borderSide: BorderSide(
+                                            color: p.accent, width: 1.6),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      suffixIcon: IconButton(
+                                        icon: Icon(
+                                          _obscurePassword
+                                              ? Icons.visibility
+                                              : Icons.visibility_off,
+                                          color: p.textSecondary,
                                         ),
-                                      )
-                                    : const Text(
-                                        'Sign In to Grid',
-                                        style: TextStyle(
-                                          fontSize: 15.5,
-                                          fontWeight: FontWeight.bold,
+                                        onPressed: () => setState(
+                                          () => _obscurePassword =
+                                              !_obscurePassword,
                                         ),
                                       ),
+                                    ),
+                                    validator: (v) =>
+                                        (v == null || v.length < 6)
+                                            ? 'Password must be at least 6 characters'
+                                            : null,
+                                  ),
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: TextButton(
+                                      onPressed: () => Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) =>
+                                              const ForgotPasswordScreen(),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        'Forgot Password?',
+                                        style: TextStyle(color: p.accent),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  ElectricGlassButton(
+                                    onPressed: _handleLogin,
+                                    icon: Icons.bolt,
+                                    label: 'Sign In to Grid',
+                                    accentColor: p.accent,
+                                    textColor: p.textPrimary,
+                                    surfaceColor: p.surface,
+                                    isPrimary: true,
+                                    isLoading: _isLoading,
+                                  ),
+                                ],
                               ),
-                            ],
+                            ),
                           ),
                         ),
                         const SizedBox(height: 14),
-                        OutlinedButton.icon(
+                        ElectricGlassButton(
                           onPressed: () => Navigator.push(
                             context,
                             MaterialPageRoute(
                               builder: (_) => const VisitorPortalScreen(),
                             ),
                           ),
-                          icon: Icon(Icons.explore_outlined, color: p.accent),
-                          label: Text(
-                            'Continue as Visitor (About, Programs & Staff)',
-                            style: TextStyle(
-                              color: p.textPrimary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            side: BorderSide(color: p.border),
-                            backgroundColor: p.surface,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
+                          icon: Icons.explore_outlined,
+                          label: 'Continue as Visitor (About, Programs & Staff)',
+                          accentColor: p.accent,
+                          textColor: p.textPrimary,
+                          surfaceColor: p.surface,
                         ),
                         const SizedBox(height: 10),
-                        OutlinedButton.icon(
+                        ElectricGlassButton(
                           onPressed: () => Navigator.push(
                             context,
                             MaterialPageRoute(
                               builder: (_) => const AnnouncementsScreen(),
                             ),
                           ),
-                          icon: Icon(Icons.campaign_outlined, color: p.accent),
-                          label: Text(
-                            'Department Notices & Events',
-                            style: TextStyle(
-                              color: p.textPrimary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            side: BorderSide(color: p.border),
-                            backgroundColor: p.surface,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
+                          icon: Icons.campaign_outlined,
+                          label: 'Department Notices & Events',
+                          accentColor: p.accent,
+                          textColor: p.textPrimary,
+                          surfaceColor: p.surface,
                         ),
                         const SizedBox(height: 14),
                         Row(

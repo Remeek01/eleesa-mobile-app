@@ -1,20 +1,22 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import '../../models/user_model.dart';
 import '../../services/academic_service.dart';
 import '../../services/profile_service.dart';
 import '../../theme/theme_controller.dart';
+import '../../widgets/electric_glass_nav.dart';
 import '../../widgets/electric_ui.dart';
 import '../../widgets/profile_onboarding_dialog.dart';
 import '../academic/academic_hub_screen.dart';
 import '../academic/department_directory_screen.dart';
+import '../announcements_screen.dart';
 import '../auth/login_screen.dart';
 import '../profile/profile_screen.dart';
 import '../settings/settings_screen.dart';
 import '../wave3/wave3_hub_screen.dart';
 import '../wave4/wave4_community_hub.dart';
 import '../wave5/wave5_tools_hub.dart';
-import '../announcements_screen.dart';
 
+typedef JsonRow = Map<String, dynamic>;
 
 class RoleBasedDashboard extends StatefulWidget {
   final EleesaUser user;
@@ -30,12 +32,12 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
   int _bottomTab = 0;
   int _academicInitialTab = 0;
 
-  Map<String, dynamic>? _profile;
-  List<Map<String, dynamic>> _todaySchedule = [];
-  List<Map<String, dynamic>> _calendarHighlights = [];
+  JsonRow? _profile;
+  List<JsonRow> _todaySchedule = [];
+  List<JsonRow> _calendarHighlights = [];
   int _totalCourses = 0;
 
-  Map<String, dynamic> _studentsByLevel = {
+  JsonRow _studentsByLevel = {
     '100': [],
     '200': [],
     '300': [],
@@ -48,7 +50,7 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
     '400': 0,
     'total': 0,
   };
-  List<Map<String, dynamic>> _staffDirectory = [];
+  List<JsonRow> _staffDirectory = [];
   String _selectedLevelTab = '100';
   String _searchQuery = '';
   bool _loading = true;
@@ -63,6 +65,16 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
   bool get _isHod => _roleKey == 'hod_admin';
   bool get _isStaff => !_isStudent;
 
+  List<JsonRow> _toRowList(dynamic raw) {
+    if (raw is List) {
+      return raw
+          .where((e) => e is Map)
+          .map((e) => JsonRow.from(e as Map))
+          .toList();
+    }
+    return <JsonRow>[];
+  }
+
   @override
   void initState() {
     super.initState();
@@ -73,10 +85,14 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
     setState(() => _loading = true);
     try {
       final res = await _profileService.fetchProfile(widget.user.email);
-      final userMap = res['user'] as Map<String, dynamic>? ?? {};
-      final profMap = res['profile'] as Map<String, dynamic>?;
+      final userMap = res['user'] is Map
+          ? JsonRow.from(res['user'] as Map)
+          : <String, dynamic>{};
+      final profMap =
+          res['profile'] is Map ? JsonRow.from(res['profile'] as Map) : null;
       final completed = userMap['profile_completed'] == true;
-      final userLevel = (profMap?['level'] ?? userMap['level'] ?? '300').toString();
+      final userLevel =
+          (profMap?['level'] ?? userMap['level'] ?? '300').toString();
 
       final ov = await _academicService.fetchOverview(
         email: widget.user.email,
@@ -86,8 +102,8 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
       if (!mounted) return;
       setState(() {
         _profile = profMap;
-        _todaySchedule = List<Map<String, dynamic>>.from(ov['schedule'] ?? []);
-        _calendarHighlights = List<Map<String, dynamic>>.from(ov['calendar'] ?? []);
+        _todaySchedule = _toRowList(ov['schedule']);
+        _calendarHighlights = _toRowList(ov['calendar']);
         _totalCourses = (ov['course_count'] ?? 0) as int;
       });
 
@@ -110,9 +126,13 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
       if (_isStaff) {
         final grid =
             await _profileService.fetchStudentsByLevel(widget.user.email);
-        final rawLevels = Map<String, dynamic>.from(grid['levels'] ?? {});
-        final rawCounts = Map<String, dynamic>.from(grid['counts'] ?? {});
-        List<Map<String, dynamic>> staff = [];
+        final rawLevels = grid['levels'] is Map
+            ? JsonRow.from(grid['levels'] as Map)
+            : <String, dynamic>{};
+        final rawCounts = grid['counts'] is Map
+            ? JsonRow.from(grid['counts'] as Map)
+            : <String, dynamic>{};
+        List<JsonRow> staff = [];
         if (_isHod) {
           staff = await _profileService.fetchStaffDirectory(widget.user.email);
         }
@@ -158,15 +178,6 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
     );
   }
 
-  void _showModuleWaveNotice(String moduleName, String waveTag) {
-    Navigator.pop(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('$moduleName is queued for $waveTag rollout.'),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -181,6 +192,7 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
 
         return Scaffold(
           backgroundColor: p.canvas,
+          extendBody: true,
           appBar: AppBar(
             backgroundColor: p.surface,
             foregroundColor: p.textPrimary,
@@ -242,47 +254,65 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
                 icon: Icon(Icons.refresh, color: p.textSecondary),
                 onPressed: _initHub,
               ),
-            ]  
+              Padding(
+                padding: const EdgeInsets.only(right: 10),
+                child: GestureDetector(
+                  onTap: () => setState(() => _bottomTab = 4),
+                  child: CircleAvatar(
+                    radius: 16,
+                    backgroundColor: p.accent.withValues(alpha: 0.2),
+                    child: Text(
+                      displayName.isNotEmpty
+                          ? displayName[0].toUpperCase()
+                          : 'E',
+                      style: TextStyle(
+                        color: p.accent,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
           drawer: _buildCategorizedDrawer(p, displayName),
           body: _buildBodyForTab(p, displayName),
-          bottomNavigationBar: Container(
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: p.border, width: 1)),
-            ),
-            child: NavigationBar(
-              backgroundColor: p.surface,
-              indicatorColor: p.accent.withValues(alpha: 0.18),
-              selectedIndex: _bottomTab,
-              onDestinationSelected: (idx) => setState(() => _bottomTab = idx),
-              destinations: [
-                NavigationDestination(
-                  icon: Icon(Icons.bolt_outlined, color: p.textSecondary),
-                  selectedIcon: Icon(Icons.bolt, color: p.accent),
-                  label: 'Home',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.menu_book_outlined, color: p.textSecondary),
-                  selectedIcon: Icon(Icons.menu_book, color: p.accent),
-                  label: 'Study',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.groups_outlined, color: p.textSecondary),
-                  selectedIcon: Icon(Icons.groups, color: p.accent),
-                  label: 'People',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.storefront_outlined, color: p.textSecondary),
-                  selectedIcon: Icon(Icons.storefront, color: p.accent),
-                  label: 'Store',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.shield_outlined, color: p.textSecondary),
-                  selectedIcon: Icon(Icons.shield, color: p.accent),
-                  label: 'My Vault',
-                ),
-              ],
-            ),
+          bottomNavigationBar: ElectricGlassNavBar(
+            selectedIndex: _bottomTab,
+            onDestinationSelected: (idx) => setState(() => _bottomTab = idx),
+            accentColor: p.accent,
+            surfaceColor: p.surface,
+            textPrimary: p.textPrimary,
+            textSecondary: p.textSecondary,
+            isDark: p.isDark,
+            items: const [
+              ElectricNavItem(
+                icon: Icons.bolt_outlined,
+                selectedIcon: Icons.bolt,
+                label: 'Home',
+              ),
+              ElectricNavItem(
+                icon: Icons.menu_book_outlined,
+                selectedIcon: Icons.menu_book,
+                label: 'Study',
+              ),
+              ElectricNavItem(
+                icon: Icons.groups_outlined,
+                selectedIcon: Icons.groups,
+                label: 'People',
+              ),
+              ElectricNavItem(
+                icon: Icons.storefront_outlined,
+                selectedIcon: Icons.storefront,
+                label: 'Store',
+              ),
+              ElectricNavItem(
+                icon: Icons.shield_outlined,
+                selectedIcon: Icons.shield,
+                label: 'My Vault',
+              ),
+            ],
           ),
         );
       },
@@ -342,7 +372,7 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
     return RefreshIndicator(
       onRefresh: _initHub,
       child: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 110),
         children: [
           if (_isStudent) _buildStudentHub(p),
           if (!_isStudent && !_isHod) _buildLecturerHub(p),
@@ -354,7 +384,6 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
     );
   }
 
-  // --- SHARED HOME DASHBOARD WIDGETS (Item #1: Quick Links, Schedule & Calendar) ---
   Widget _buildDashboardAcademicWidgets(EleesaPalette p) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -422,7 +451,11 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
               onTap: () => _openAcademicSection(1),
               child: Text(
                 'Full Timetable \u2192',
-                style: TextStyle(color: p.accent, fontSize: 12, fontWeight: FontWeight.bold),
+                style: TextStyle(
+                  color: p.accent,
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ],
@@ -454,14 +487,19 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
               child: Row(
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                     decoration: BoxDecoration(
                       color: p.accent.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
                       (slot['course_code'] ?? '').toString(),
-                      style: TextStyle(color: p.accent, fontWeight: FontWeight.bold, fontSize: 11.5),
+                      style: TextStyle(
+                        color: p.accent,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 11.5,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -473,11 +511,18 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
                           (slot['course_title'] ?? '').toString(),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.bold, fontSize: 13),
+                          style: TextStyle(
+                            color: p.textPrimary,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
                         ),
                         Text(
                           '${slot['day_or_date']} \u2022 ${slot['time_slot']} \u2022 ${slot['venue']}',
-                          style: TextStyle(color: p.textSecondary, fontSize: 11.5),
+                          style: TextStyle(
+                            color: p.textSecondary,
+                            fontSize: 11.5,
+                          ),
                         ),
                       ],
                     ),
@@ -503,7 +548,11 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
               onTap: () => _openAcademicSection(2),
               child: Text(
                 'All Dates \u2192',
-                style: TextStyle(color: p.accent, fontSize: 12, fontWeight: FontWeight.bold),
+                style: TextStyle(
+                  color: p.accent,
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ],
@@ -528,11 +577,18 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
                     children: [
                       Text(
                         (ev['title'] ?? '').toString(),
-                        style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.bold, fontSize: 13),
+                        style: TextStyle(
+                          color: p.textPrimary,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                        ),
                       ),
                       Text(
                         '${ev['event_date']} \u2022 ${ev['category']}',
-                        style: TextStyle(color: p.textSecondary, fontSize: 11.5),
+                        style: TextStyle(
+                          color: p.textSecondary,
+                          fontSize: 11.5,
+                        ),
                       ),
                     ],
                   ),
@@ -571,7 +627,11 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
                 title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.bold, fontSize: 12.5),
+                style: TextStyle(
+                  color: p.textPrimary,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12.5,
+                ),
               ),
               const SizedBox(height: 2),
               Text(
@@ -587,80 +647,6 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
     );
   }
 
-  Widget _buildWavePreviewPage(
-    EleesaPalette p, {
-    required String kicker,
-    required String title,
-    required String description,
-    required List<String> items,
-  }) {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: p.surface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: p.border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                kicker,
-                style: TextStyle(
-                  color: p.accent,
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.2,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                title,
-                style: TextStyle(
-                  color: p.textPrimary,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 8),
-              AnimatedCircuitStrip(accent: p.accent, height: 22),
-              const SizedBox(height: 10),
-              Text(
-                description,
-                style: TextStyle(
-                  color: p.textSecondary,
-                  fontSize: 13.5,
-                  height: 1.45,
-                ),
-              ),
-              const SizedBox(height: 14),
-              for (final item in items)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    children: [
-                      Icon(Icons.bolt, size: 16, color: p.accent),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          item,
-                          style: TextStyle(color: p.textPrimary, fontSize: 13),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  // --- CATEGORIZED NAVIGATION DRAWER (Item #11 & #13) ---
   void _openWave3Section(EleesaPalette p, String displayName, int tabIndex) {
     Navigator.pop(context);
     final lvl = (_profile?['level']?.toString().trim().isNotEmpty == true)
@@ -680,7 +666,10 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
       ),
     );
   }
+
   Widget _buildCategorizedDrawer(EleesaPalette p, String displayName) {
+    final userLevel = (_profile?['level'] ?? '300').toString();
+
     return Drawer(
       backgroundColor: p.surface,
       child: SafeArea(
@@ -734,61 +723,157 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
               Navigator.pop(context);
               setState(() => _bottomTab = 0);
             }),
-            _drawerTile(p, Icons.calendar_today_outlined, 'Timetable & Calendar', () {
-              Navigator.pop(context);
-              _openAcademicSection(1);
-            }),
-            _drawerTile(p, Icons.account_tree_outlined, 'Courses & Curriculum', () {
-              Navigator.pop(context);
-              _openAcademicSection(0);
-            }),
+            _drawerTile(
+              p,
+              Icons.calendar_today_outlined,
+              'Timetable & Calendar',
+              () {
+                Navigator.pop(context);
+                _openAcademicSection(1);
+              },
+            ),
+            _drawerTile(
+              p,
+              Icons.account_tree_outlined,
+              'Courses & Curriculum',
+              () {
+                Navigator.pop(context);
+                _openAcademicSection(0);
+              },
+            ),
             _drawerTile(p, Icons.memory_outlined, 'Labs & Equipment', () {
               _openWave3Section(p, displayName, 1);
             }),
-
             const SizedBox(height: 10),
             _drawerCategory(p, 'STUDY & ENGINEERING'),
-            _drawerTile(p, Icons.folder_special_outlined, 'Resource Library & Uploads', () {
-              _openWave3Section(p, displayName, 0);
-            }),
-            _drawerTile(p, Icons.science_outlined, 'Projects & Research', () {
-              _openWave3Section(p, displayName, 2);
-            }),
-            _drawerTile(p, Icons.engineering_outlined, 'Industrial Attachment', () {
-              _openWave3Section(p, displayName, 3);
-            }),
-            _drawerTile(p, Icons.calculate_outlined, 'EEE Tools & CGPA Calc', () {
-              Navigator.pop(context);
-              Navigator.push(context, MaterialPageRoute(builder: (_) => Wave5ToolsHub(initialTabIndex: 0, userRole: _roleKey, userName: displayName, userLevel: (_profile?['level'] ?? '300').toString(), accentColor: p.accent)));
-            }),
-            _drawerTile(p, Icons.description_outlined, 'Forms & Downloads', () {
-              Navigator.pop(context);
-              Navigator.push(context, MaterialPageRoute(builder: (_) => Wave5ToolsHub(initialTabIndex: 1, userRole: _roleKey, userName: displayName, userLevel: (_profile?['level'] ?? '300').toString(), accentColor: p.accent)));
-            }),
-
+            _drawerTile(
+              p,
+              Icons.folder_special_outlined,
+              'Resource Library & Uploads',
+              () => _openWave3Section(p, displayName, 0),
+            ),
+            _drawerTile(
+              p,
+              Icons.science_outlined,
+              'Projects & Research',
+              () => _openWave3Section(p, displayName, 2),
+            ),
+            _drawerTile(
+              p,
+              Icons.engineering_outlined,
+              'Industrial Attachment',
+              () => _openWave3Section(p, displayName, 3),
+            ),
+            _drawerTile(
+              p,
+              Icons.calculate_outlined,
+              'EEE Tools & CGPA Calc',
+              () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => Wave5ToolsHub(
+                      initialTabIndex: 0,
+                      userRole: _roleKey,
+                      userName: displayName,
+                      userLevel: userLevel,
+                      accentColor: p.accent,
+                    ),
+                  ),
+                );
+              },
+            ),
+            _drawerTile(
+              p,
+              Icons.description_outlined,
+              'Forms & Downloads',
+              () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => Wave5ToolsHub(
+                      initialTabIndex: 1,
+                      userRole: _roleKey,
+                      userName: displayName,
+                      userLevel: userLevel,
+                      accentColor: p.accent,
+                    ),
+                  ),
+                );
+              },
+            ),
             const SizedBox(height: 10),
             _drawerCategory(p, 'COMMUNITY & MARKET'),
-            _drawerTile(p, Icons.campaign_outlined, 'Notices & IEEE/GhIE Events', () {
-              Navigator.pop(context);
-              Navigator.push(context, MaterialPageRoute(builder: (_) => Wave4CommunityHub(initialTabIndex: 2, userRole: _roleKey, userName: displayName, userLevel: (_profile?['level'] ?? '300').toString(), accentColor: p.accent)));
-            }),
+            _drawerTile(
+              p,
+              Icons.campaign_outlined,
+              'Notices & IEEE/GhIE Events',
+              () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => Wave4CommunityHub(
+                      initialTabIndex: 2,
+                      userRole: _roleKey,
+                      userName: displayName,
+                      userLevel: userLevel,
+                      accentColor: p.accent,
+                    ),
+                  ),
+                );
+              },
+            ),
             _drawerTile(p, Icons.people_alt_outlined, 'Know Your People', () {
               Navigator.pop(context);
               setState(() => _bottomTab = 2);
             }),
-            _drawerTile(p, Icons.storefront_outlined, 'ELEESA Store (Jiji Market)', () {
-              Navigator.pop(context);
-              setState(() => _bottomTab = 3);
-            }),
+            _drawerTile(
+              p,
+              Icons.storefront_outlined,
+              'ELEESA Store (Jiji Market)',
+              () {
+                Navigator.pop(context);
+                setState(() => _bottomTab = 3);
+              },
+            ),
             _drawerTile(p, Icons.work_outline, 'Alumni & Careers', () {
               Navigator.pop(context);
-              Navigator.push(context, MaterialPageRoute(builder: (_) => Wave4CommunityHub(initialTabIndex: 0, userRole: _roleKey, userName: displayName, userLevel: (_profile?['level'] ?? '300').toString(), accentColor: p.accent)));
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => Wave4CommunityHub(
+                    initialTabIndex: 0,
+                    userRole: _roleKey,
+                    userName: displayName,
+                    userLevel: userLevel,
+                    accentColor: p.accent,
+                  ),
+                ),
+              );
             }),
-            _drawerTile(p, Icons.support_agent_outlined, 'Feedback & Help Desk', () {
-              Navigator.pop(context);
-              Navigator.push(context, MaterialPageRoute(builder: (_) => Wave5ToolsHub(initialTabIndex: 2, userRole: _roleKey, userName: displayName, userLevel: (_profile?['level'] ?? '300').toString(), accentColor: p.accent)));
-            }),
-
+            _drawerTile(
+              p,
+              Icons.support_agent_outlined,
+              'Feedback & Help Desk',
+              () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => Wave5ToolsHub(
+                      initialTabIndex: 2,
+                      userRole: _roleKey,
+                      userName: displayName,
+                      userLevel: userLevel,
+                      accentColor: p.accent,
+                    ),
+                  ),
+                );
+              },
+            ),
             const SizedBox(height: 10),
             _drawerCategory(p, 'DEPARTMENT & ACCOUNT'),
             _drawerTile(p, Icons.info_outline, 'About the Department', () {
@@ -827,10 +912,15 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
                   setState(() => _bottomTab = 0);
                 },
               ),
-            _drawerTile(p, Icons.shield_outlined, 'My Encrypted Vault & Photo', () {
-              Navigator.pop(context);
-              setState(() => _bottomTab = 4);
-            }),
+            _drawerTile(
+              p,
+              Icons.shield_outlined,
+              'My Encrypted Vault & Photo',
+              () {
+                Navigator.pop(context);
+                setState(() => _bottomTab = 4);
+              },
+            ),
             _drawerTile(p, Icons.settings_outlined, 'Settings & Theme', () {
               Navigator.pop(context);
               Navigator.push(
@@ -888,7 +978,6 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
     );
   }
 
-  // --- HUB 1: STUDENT OSCILLOSCOPE TELEMETRY DECK ---
   Widget _buildStudentHub(EleesaPalette palette) {
     final p = _profile ?? {};
     final level = (p['level'] ?? '---').toString();
@@ -956,7 +1045,6 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
     );
   }
 
-  // --- HUB 2: LECTURER 3-PHASE BUSBAR & 4-LEVEL STUDENT REGISTRY ---
   Widget _buildLecturerHub(EleesaPalette palette) {
     final p = _profile ?? {};
     return Column(
@@ -978,7 +1066,6 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
     );
   }
 
-  // --- HUB 3: HoD MAIN GRID CONTROL ROOM & STAFF DIRECTORY ---
   Widget _buildHodHub(EleesaPalette palette) {
     final p = _profile ?? {};
     const emerald = Color(0xFF10B981);
@@ -1048,14 +1135,11 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
     );
   }
 
-  // --- SHARED 4-LEVEL STUDENT DATABASE VIEWER (STAFF-ONLY TOOL #13) ---
   Widget _buildFourLevelStudentInspector(
     EleesaPalette palette, {
     required Color accentColor,
   }) {
-    final rawList = List<Map<String, dynamic>>.from(
-      _studentsByLevel[_selectedLevelTab] ?? [],
-    );
+    final rawList = _toRowList(_studentsByLevel[_selectedLevelTab]);
     final filtered = rawList.where((st) {
       if (_searchQuery.trim().isEmpty) return true;
       final q = _searchQuery.toLowerCase();
