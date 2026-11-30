@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import '../../services/academic_service.dart';
 import '../../theme/theme_controller.dart';
+import 'grid_3d_lab_screen.dart';
+
+typedef JsonMap = Map<String, dynamic>;
+typedef JsonMapList = List<JsonMap>;
 
 class AcademicHubScreen extends StatefulWidget {
   final String email;
@@ -32,9 +36,9 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
   String _timetableType = 'lecture'; // 'lecture' or 'exam'
   bool _loading = true;
 
-  List<Map<String, dynamic>> _courses = [];
-  List<Map<String, dynamic>> _timetables = [];
-  List<Map<String, dynamic>> _calendar = [];
+  JsonMapList _courses = [];
+  JsonMapList _timetables = [];
+  JsonMapList _calendar = [];
 
   bool get _isHod => widget.roleKey == 'hod_admin';
   bool get _isStaff => widget.roleKey == 'lecturer' || _isHod;
@@ -49,6 +53,18 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
     _loadAll();
   }
 
+  JsonMapList _parseMapList(dynamic source) {
+    final result = <JsonMap>[];
+    if (source is Iterable) {
+      for (final item in source) {
+        if (item is Map) {
+          result.add(JsonMap.from(item));
+        }
+      }
+    }
+    return result;
+  }
+
   Future<void> _loadAll() async {
     setState(() => _loading = true);
     try {
@@ -57,12 +73,13 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
         _service.fetchTimetableAndCalendar(),
       ]);
       if (!mounted) return;
-      final courses = results[0] as List<Map<String, dynamic>>;
-      final ttData = results[1] as Map<String, dynamic>;
+      final courses = _parseMapList(results[0]);
+      final rawTt = results[1];
+      final ttData = rawTt is Map ? JsonMap.from(rawTt) : <String, dynamic>{};
       setState(() {
         _courses = courses;
-        _timetables = List<Map<String, dynamic>>.from(ttData['timetables'] ?? []);
-        _calendar = List<Map<String, dynamic>>.from(ttData['calendar'] ?? []);
+        _timetables = _parseMapList(ttData['timetables']);
+        _calendar = _parseMapList(ttData['calendar']);
       });
     } catch (e) {
       if (mounted) {
@@ -108,7 +125,8 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                             child: GestureDetector(
                               onTap: () => setState(() => _selectedLevel = lvl),
                               child: Container(
-                                padding: const EdgeInsets.symmetric(vertical: 7),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 7),
                                 decoration: BoxDecoration(
                                   color: active
                                       ? p.accent.withValues(alpha: 0.18)
@@ -196,7 +214,76 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
     );
   }
 
-  // --- TAB 0: COURSES & CURRICULUM (Item #4) ---
+  Widget _build3dLabCard(EleesaPalette p) {
+    return GestureDetector(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => Grid3dLabScreen(roleKey: widget.roleKey),
+          ),
+        );
+      },
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: p.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: p.accent.withValues(alpha: 0.45)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: p.accent.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(Icons.view_in_ar_rounded, color: p.accent, size: 24),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'INTERACTIVE 3D SIMULATION',
+                    style: TextStyle(
+                      color: p.accent,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.1,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '3D Grid & Machines Lab',
+                    style: TextStyle(
+                      color: p.textPrimary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Inspect 33/11 kV transformer windings and test thermal load',
+                    style: TextStyle(
+                      color: p.textSecondary,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.arrow_forward_ios_rounded, color: p.accent, size: 16),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // --- TAB 0: COURSES & CURRICULUM ---
   Widget _buildCoursesView(EleesaPalette p) {
     final filtered = _courses.where((c) {
       if ((c['level'] ?? '').toString() != _selectedLevel) return false;
@@ -210,6 +297,7 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        _build3dLabCard(p),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -240,10 +328,14 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                 style: FilledButton.styleFrom(
                   backgroundColor: p.accent,
                   foregroundColor: const Color(0xFF061018),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 ),
                 icon: const Icon(Icons.add, size: 16),
-                label: const Text('Course', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                label: const Text(
+                  'Course',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                ),
               ),
           ],
         ),
@@ -265,7 +357,10 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                 title: Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
                         color: p.accent.withValues(alpha: 0.16),
                         borderRadius: BorderRadius.circular(6),
@@ -302,8 +397,16 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                 childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
                 children: [
                   Divider(color: p.border),
-                  _infoLine(p, 'Prerequisites', (c['prerequisites'] ?? 'None').toString()),
-                  _infoLine(p, 'Assigned Lecturer', '${c['lecturer_name']} (${c['lecturer_email'] ?? ''})'),
+                  _infoLine(
+                    p,
+                    'Prerequisites',
+                    (c['prerequisites'] ?? 'None').toString(),
+                  ),
+                  _infoLine(
+                    p,
+                    'Assigned Lecturer',
+                    '${c['lecturer_name']} (${c['lecturer_email'] ?? ''})',
+                  ),
                   const SizedBox(height: 8),
                   Align(
                     alignment: Alignment.centerLeft,
@@ -320,7 +423,11 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                   const SizedBox(height: 4),
                   Text(
                     (c['syllabus'] ?? '').toString(),
-                    style: TextStyle(color: p.textPrimary, fontSize: 13, height: 1.4),
+                    style: TextStyle(
+                      color: p.textPrimary,
+                      fontSize: 13,
+                      height: 1.4,
+                    ),
                   ),
                   if (_isStaff) ...[
                     const SizedBox(height: 10),
@@ -328,10 +435,14 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                       alignment: Alignment.centerRight,
                       child: TextButton.icon(
                         onPressed: () => _openCourseEditor(p, existing: c),
-                        icon: Icon(Icons.edit_outlined, size: 16, color: p.accent),
+                        icon:
+                            Icon(Icons.edit_outlined, size: 16, color: p.accent),
                         label: Text(
                           'Edit Syllabus / Lecturer',
-                          style: TextStyle(color: p.accent, fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                            color: p.accent,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                     ),
@@ -344,7 +455,7 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
     );
   }
 
-  // --- TAB 1: LECTURE & EXAM TIMETABLES (Item #5) ---
+  // --- TAB 1: LECTURE & EXAM TIMETABLES ---
   Widget _buildTimetableView(EleesaPalette p) {
     final slots = _timetables.where((t) {
       return (t['level'] ?? '').toString() == _selectedLevel &&
@@ -370,10 +481,14 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                 style: FilledButton.styleFrom(
                   backgroundColor: p.accent,
                   foregroundColor: const Color(0xFF061018),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 ),
                 icon: const Icon(Icons.add, size: 16),
-                label: const Text('Slot', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                label: const Text(
+                  'Slot',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                ),
               ),
           ],
         ),
@@ -397,7 +512,8 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                     decoration: BoxDecoration(
                       color: p.accent.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(10),
@@ -440,12 +556,17 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                         const SizedBox(height: 4),
                         Text(
                           '${s['time_slot']} \u2022 ${s['venue']}',
-                          style: TextStyle(color: p.accent, fontSize: 12, fontWeight: FontWeight.w600),
+                          style: TextStyle(
+                            color: p.accent,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           '${_timetableType == 'exam' ? 'Invigilator' : 'Lecturer'}: ${s['lecturer_or_invigilator']}',
-                          style: TextStyle(color: p.textSecondary, fontSize: 12),
+                          style:
+                              TextStyle(color: p.textSecondary, fontSize: 12),
                         ),
                       ],
                     ),
@@ -481,7 +602,7 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
     );
   }
 
-  // --- TAB 2: ACADEMIC CALENDAR (Item #5) ---
+  // --- TAB 2: ACADEMIC CALENDAR ---
   Widget _buildCalendarView(EleesaPalette p) {
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -504,10 +625,14 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                 style: FilledButton.styleFrom(
                   backgroundColor: p.accent,
                   foregroundColor: const Color(0xFF061018),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 ),
                 icon: const Icon(Icons.add, size: 16),
-                label: const Text('Milestone', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                label: const Text(
+                  'Milestone',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                ),
               ),
           ],
         ),
@@ -531,13 +656,18 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
                         decoration: BoxDecoration(
                           color: p.accent.withValues(alpha: 0.16),
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
-                          (ev['category'] ?? 'ACADEMIC').toString().toUpperCase(),
+                          (ev['category'] ?? 'ACADEMIC')
+                              .toString()
+                              .toUpperCase(),
                           style: TextStyle(
                             color: p.accent,
                             fontSize: 10,
@@ -567,7 +697,11 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                   const SizedBox(height: 4),
                   Text(
                     (ev['description'] ?? '').toString(),
-                    style: TextStyle(color: p.textSecondary, fontSize: 12.5, height: 1.4),
+                    style: TextStyle(
+                      color: p.textSecondary,
+                      fontSize: 12.5,
+                      height: 1.4,
+                    ),
                   ),
                 ],
               ),
@@ -577,13 +711,25 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
     );
   }
 
-  Future<void> _openCourseEditor(EleesaPalette p, {Map<String, dynamic>? existing}) async {
-    final codeCtrl = TextEditingController(text: (existing?['course_code'] ?? '').toString());
-    final titleCtrl = TextEditingController(text: (existing?['course_title'] ?? '').toString());
-    final creditsCtrl = TextEditingController(text: (existing?['credit_hours'] ?? '3').toString());
-    final prereqCtrl = TextEditingController(text: (existing?['prerequisites'] ?? 'None').toString());
-    final syllabusCtrl = TextEditingController(text: (existing?['syllabus'] ?? '').toString());
-    final lecNameCtrl = TextEditingController(text: (existing?['lecturer_name'] ?? widget.fullName).toString());
+  Future<void> _openCourseEditor(
+    EleesaPalette p, {
+    JsonMap? existing,
+  }) async {
+    final codeCtrl =
+        TextEditingController(text: (existing?['course_code'] ?? '').toString());
+    final titleCtrl = TextEditingController(
+      text: (existing?['course_title'] ?? '').toString(),
+    );
+    final creditsCtrl =
+        TextEditingController(text: (existing?['credit_hours'] ?? '3').toString());
+    final prereqCtrl = TextEditingController(
+      text: (existing?['prerequisites'] ?? 'None').toString(),
+    );
+    final syllabusCtrl =
+        TextEditingController(text: (existing?['syllabus'] ?? '').toString());
+    final lecNameCtrl = TextEditingController(
+      text: (existing?['lecturer_name'] ?? widget.fullName).toString(),
+    );
     String lvl = (existing?['level'] ?? _selectedLevel).toString();
     String sem = (existing?['semester'] ?? '1').toString();
 
@@ -593,17 +739,39 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
       backgroundColor: p.surface,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModal) => Padding(
-          padding: EdgeInsets.fromLTRB(18, 18, 18, MediaQuery.of(ctx).viewInsets.bottom + 20),
+          padding: EdgeInsets.fromLTRB(
+            18,
+            18,
+            18,
+            MediaQuery.of(ctx).viewInsets.bottom + 20,
+          ),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('PUBLISH COURSE & SYLLABUS', style: TextStyle(color: p.accent, fontWeight: FontWeight.w800, fontSize: 11)),
+                Text(
+                  'PUBLISH COURSE & SYLLABUS',
+                  style: TextStyle(
+                    color: p.accent,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 11,
+                  ),
+                ),
                 const SizedBox(height: 10),
-                TextField(controller: codeCtrl, style: TextStyle(color: p.textPrimary), decoration: const InputDecoration(labelText: 'Course Code (e.g., EL 351)')),
+                TextField(
+                  controller: codeCtrl,
+                  style: TextStyle(color: p.textPrimary),
+                  decoration: const InputDecoration(
+                    labelText: 'Course Code (e.g., EL 351)',
+                  ),
+                ),
                 const SizedBox(height: 8),
-                TextField(controller: titleCtrl, style: TextStyle(color: p.textPrimary), decoration: const InputDecoration(labelText: 'Course Title')),
+                TextField(
+                  controller: titleCtrl,
+                  style: TextStyle(color: p.textPrimary),
+                  decoration: const InputDecoration(labelText: 'Course Title'),
+                ),
                 const SizedBox(height: 8),
                 Row(
                   children: [
@@ -611,7 +779,14 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                       child: DropdownButtonFormField<String>(
                         initialValue: lvl,
                         dropdownColor: p.surface,
-                        items: ['100', '200', '300', '400'].map((e) => DropdownMenuItem(value: e, child: Text('Level $e'))).toList(),
+                        items: ['100', '200', '300', '400']
+                            .map(
+                              (e) => DropdownMenuItem(
+                                value: e,
+                                child: Text('Level $e'),
+                              ),
+                            )
+                            .toList(),
                         onChanged: (v) => setModal(() => lvl = v ?? '100'),
                       ),
                     ),
@@ -620,20 +795,48 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                       child: DropdownButtonFormField<String>(
                         initialValue: sem,
                         dropdownColor: p.surface,
-                        items: ['1', '2'].map((e) => DropdownMenuItem(value: e, child: Text('Semester $e'))).toList(),
+                        items: ['1', '2']
+                            .map(
+                              (e) => DropdownMenuItem(
+                                value: e,
+                                child: Text('Semester $e'),
+                              ),
+                            )
+                            .toList(),
                         onChanged: (v) => setModal(() => sem = v ?? '1'),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
-                TextField(controller: creditsCtrl, keyboardType: TextInputType.number, style: TextStyle(color: p.textPrimary), decoration: const InputDecoration(labelText: 'Credit Hours')),
+                TextField(
+                  controller: creditsCtrl,
+                  keyboardType: TextInputType.number,
+                  style: TextStyle(color: p.textPrimary),
+                  decoration: const InputDecoration(labelText: 'Credit Hours'),
+                ),
                 const SizedBox(height: 8),
-                TextField(controller: prereqCtrl, style: TextStyle(color: p.textPrimary), decoration: const InputDecoration(labelText: 'Prerequisites')),
+                TextField(
+                  controller: prereqCtrl,
+                  style: TextStyle(color: p.textPrimary),
+                  decoration: const InputDecoration(labelText: 'Prerequisites'),
+                ),
                 const SizedBox(height: 8),
-                TextField(controller: lecNameCtrl, style: TextStyle(color: p.textPrimary), decoration: const InputDecoration(labelText: 'Assigned Lecturer')),
+                TextField(
+                  controller: lecNameCtrl,
+                  style: TextStyle(color: p.textPrimary),
+                  decoration:
+                      const InputDecoration(labelText: 'Assigned Lecturer'),
+                ),
                 const SizedBox(height: 8),
-                TextField(controller: syllabusCtrl, maxLines: 3, style: TextStyle(color: p.textPrimary), decoration: const InputDecoration(labelText: 'Course Outline / Syllabus')),
+                TextField(
+                  controller: syllabusCtrl,
+                  maxLines: 3,
+                  style: TextStyle(color: p.textPrimary),
+                  decoration: const InputDecoration(
+                    labelText: 'Course Outline / Syllabus',
+                  ),
+                ),
                 const SizedBox(height: 14),
                 FilledButton(
                   onPressed: () async {
@@ -653,12 +856,20 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                       await _loadAll();
                     } catch (e) {
                       if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(e.toString())),
+                        );
                       }
                     }
                   },
-                  style: FilledButton.styleFrom(backgroundColor: p.accent, foregroundColor: const Color(0xFF061018)),
-                  child: const Text('Save to Curriculum', style: TextStyle(fontWeight: FontWeight.bold)),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: p.accent,
+                    foregroundColor: const Color(0xFF061018),
+                  ),
+                  child: const Text(
+                    'Save to Curriculum',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
                 ),
               ],
             ),
@@ -669,7 +880,9 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
   }
 
   Future<void> _openTimetableEditor(EleesaPalette p) async {
-    final dayCtrl = TextEditingController(text: _timetableType == 'exam' ? 'Dec 12, 2026' : 'Thursday');
+    final dayCtrl = TextEditingController(
+      text: _timetableType == 'exam' ? 'Dec 12, 2026' : 'Thursday',
+    );
     final timeCtrl = TextEditingController(text: '10:00 AM \u2013 12:00 PM');
     final codeCtrl = TextEditingController();
     final titleCtrl = TextEditingController();
@@ -680,23 +893,58 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
       isScrollControlled: true,
       backgroundColor: p.surface,
       builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(18, 18, 18, MediaQuery.of(ctx).viewInsets.bottom + 20),
+        padding: EdgeInsets.fromLTRB(
+          18,
+          18,
+          18,
+          MediaQuery.of(ctx).viewInsets.bottom + 20,
+        ),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('ADD ${_timetableType.toUpperCase()} SLOT (LEVEL $_selectedLevel)', style: TextStyle(color: p.accent, fontWeight: FontWeight.w800, fontSize: 11)),
+              Text(
+                'ADD ${_timetableType.toUpperCase()} SLOT (LEVEL $_selectedLevel)',
+                style: TextStyle(
+                  color: p.accent,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 11,
+                ),
+              ),
               const SizedBox(height: 10),
-              TextField(controller: dayCtrl, style: TextStyle(color: p.textPrimary), decoration: InputDecoration(labelText: _timetableType == 'exam' ? 'Exam Date' : 'Day of Week')),
+              TextField(
+                controller: dayCtrl,
+                style: TextStyle(color: p.textPrimary),
+                decoration: InputDecoration(
+                  labelText:
+                      _timetableType == 'exam' ? 'Exam Date' : 'Day of Week',
+                ),
+              ),
               const SizedBox(height: 8),
-              TextField(controller: timeCtrl, style: TextStyle(color: p.textPrimary), decoration: const InputDecoration(labelText: 'Time Slot')),
+              TextField(
+                controller: timeCtrl,
+                style: TextStyle(color: p.textPrimary),
+                decoration: const InputDecoration(labelText: 'Time Slot'),
+              ),
               const SizedBox(height: 8),
-              TextField(controller: codeCtrl, style: TextStyle(color: p.textPrimary), decoration: const InputDecoration(labelText: 'Course Code')),
+              TextField(
+                controller: codeCtrl,
+                style: TextStyle(color: p.textPrimary),
+                decoration: const InputDecoration(labelText: 'Course Code'),
+              ),
               const SizedBox(height: 8),
-              TextField(controller: titleCtrl, style: TextStyle(color: p.textPrimary), decoration: const InputDecoration(labelText: 'Course Title')),
+              TextField(
+                controller: titleCtrl,
+                style: TextStyle(color: p.textPrimary),
+                decoration: const InputDecoration(labelText: 'Course Title'),
+              ),
               const SizedBox(height: 8),
-              TextField(controller: venueCtrl, style: TextStyle(color: p.textPrimary), decoration: const InputDecoration(labelText: 'Venue / Lab')),
+              TextField(
+                controller: venueCtrl,
+                style: TextStyle(color: p.textPrimary),
+                decoration: const InputDecoration(labelText: 'Venue / Lab'),
+              ),
               const SizedBox(height: 14),
               FilledButton(
                 onPressed: () async {
@@ -716,12 +964,20 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                     await _loadAll();
                   } catch (e) {
                     if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(e.toString())),
+                      );
                     }
                   }
                 },
-                style: FilledButton.styleFrom(backgroundColor: p.accent, foregroundColor: const Color(0xFF061018)),
-                child: const Text('Publish Timetable Slot', style: TextStyle(fontWeight: FontWeight.bold)),
+                style: FilledButton.styleFrom(
+                  backgroundColor: p.accent,
+                  foregroundColor: const Color(0xFF061018),
+                ),
+                child: const Text(
+                  'Publish Timetable Slot',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
               ),
             ],
           ),
@@ -742,26 +998,56 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
       backgroundColor: p.surface,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModal) => Padding(
-          padding: EdgeInsets.fromLTRB(18, 18, 18, MediaQuery.of(ctx).viewInsets.bottom + 20),
+          padding: EdgeInsets.fromLTRB(
+            18,
+            18,
+            18,
+            MediaQuery.of(ctx).viewInsets.bottom + 20,
+          ),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('PUBLISH CALENDAR MILESTONE', style: TextStyle(color: p.accent, fontWeight: FontWeight.w800, fontSize: 11)),
+                Text(
+                  'PUBLISH CALENDAR MILESTONE',
+                  style: TextStyle(
+                    color: p.accent,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 11,
+                  ),
+                ),
                 const SizedBox(height: 10),
-                TextField(controller: titleCtrl, style: TextStyle(color: p.textPrimary), decoration: const InputDecoration(labelText: 'Milestone Title')),
+                TextField(
+                  controller: titleCtrl,
+                  style: TextStyle(color: p.textPrimary),
+                  decoration:
+                      const InputDecoration(labelText: 'Milestone Title'),
+                ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
                   initialValue: cat,
                   dropdownColor: p.surface,
-                  items: ['Academic', 'Deadline', 'Exams', 'Holiday'].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
+                  items: ['Academic', 'Deadline', 'Exams', 'Holiday']
+                      .map((e) => DropdownMenuItem(value: e, child: Text(e)))
+                      .toList(),
                   onChanged: (v) => setModal(() => cat = v ?? 'Academic'),
                 ),
                 const SizedBox(height: 8),
-                TextField(controller: dateCtrl, style: TextStyle(color: p.textPrimary), decoration: const InputDecoration(labelText: 'Date / Window (e.g., Jan 15, 2027)')),
+                TextField(
+                  controller: dateCtrl,
+                  style: TextStyle(color: p.textPrimary),
+                  decoration: const InputDecoration(
+                    labelText: 'Date / Window (e.g., Jan 15, 2027)',
+                  ),
+                ),
                 const SizedBox(height: 8),
-                TextField(controller: descCtrl, maxLines: 2, style: TextStyle(color: p.textPrimary), decoration: const InputDecoration(labelText: 'Details')),
+                TextField(
+                  controller: descCtrl,
+                  maxLines: 2,
+                  style: TextStyle(color: p.textPrimary),
+                  decoration: const InputDecoration(labelText: 'Details'),
+                ),
                 const SizedBox(height: 14),
                 FilledButton(
                   onPressed: () async {
@@ -778,12 +1064,20 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                       await _loadAll();
                     } catch (e) {
                       if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(e.toString())),
+                        );
                       }
                     }
                   },
-                  style: FilledButton.styleFrom(backgroundColor: p.accent, foregroundColor: const Color(0xFF061018)),
-                  child: const Text('Publish Milestone', style: TextStyle(fontWeight: FontWeight.bold)),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: p.accent,
+                    foregroundColor: const Color(0xFF061018),
+                  ),
+                  child: const Text(
+                    'Publish Milestone',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
                 ),
               ],
             ),
@@ -799,8 +1093,20 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('$k: ', style: TextStyle(color: p.textSecondary, fontSize: 12, fontWeight: FontWeight.w600)),
-          Expanded(child: Text(v, style: TextStyle(color: p.textPrimary, fontSize: 12))),
+          Text(
+            '$k: ',
+            style: TextStyle(
+              color: p.textSecondary,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          Expanded(
+            child: Text(
+              v,
+              style: TextStyle(color: p.textPrimary, fontSize: 12),
+            ),
+          ),
         ],
       ),
     );
@@ -814,7 +1120,11 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: p.border),
       ),
-      child: Text(msg, textAlign: TextAlign.center, style: TextStyle(color: p.textSecondary)),
+      child: Text(
+        msg,
+        textAlign: TextAlign.center,
+        style: TextStyle(color: p.textSecondary),
+      ),
     );
   }
 }

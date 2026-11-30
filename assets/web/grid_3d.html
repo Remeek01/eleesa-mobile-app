@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>ELEESA 3D Grid Lab</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #061018;
+      color: #e2e8f0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+      touch-action: none;
+      height: 100vh;
+      width: 100vw;
+    }
+    #hud {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 16px;
+      background: rgba(13, 27, 42, 0.72);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 14px;
+      backdrop-filter: blur(10px);
+      pointer-events: none;
+    }
+    .kicker {
+      font-size: 10px;
+      letter-spacing: 1.2px;
+      font-weight: 800;
+      color: #38bdf8;
+      text-transform: uppercase;
+    }
+    .value {
+      font-size: 18px;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+    #hint {
+      position: absolute;
+      bottom: 16px;
+      width: 100%;
+      text-align: center;
+      font-size: 12px;
+      color: #94a3b8;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div>
+      <div class="kicker">33/11 kV Transformer Unit</div>
+      <div class="value" id="statusText">Nominal Load • 50%</div>
+    </div>
+    <div style="text-align: right;">
+      <div class="kicker">Core Temp</div>
+      <div class="value" id="tempText">59 °C</div>
+    </div>
+  </div>
+  <div id="hint">Drag to rotate 3D model • Tap transformer to inspect</div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 2.4, 6.2);
+    camera.lookAt(0, 0.3, 0);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    document.body.appendChild(renderer.domElement);
+
+    // Lighting
+    scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+    const dirLight = new THREE.DirectionalLight(0x38bdf8, 1.4);
+    dirLight.position.set(4, 6, 5);
+    scene.add(dirLight);
+
+    // Reference Grid Floor
+    const grid = new THREE.GridHelper(10, 20, 0x38bdf8, 0x1e293b);
+    grid.position.y = -1.2;
+    scene.add(grid);
+
+    // Transformer Group
+    const unitGroup = new THREE.Group();
+    scene.add(unitGroup);
+
+    const tankGeo = new THREE.BoxGeometry(2.4, 1.8, 1.5);
+    const tankMat = new THREE.MeshStandardMaterial({
+      color: 0x0f2942,
+      metalness: 0.5,
+      roughness: 0.35
+    });
+    const tank = new THREE.Mesh(tankGeo, tankMat);
+    unitGroup.add(tank);
+
+    // Glowing Energy Windings Ring
+    const coilGeo = new THREE.TorusGeometry(0.65, 0.14, 16, 48);
+    const coilMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.6
+    });
+    const coil = new THREE.Mesh(coilGeo, coilMat);
+    coil.position.set(0, 0, 0.85);
+    unitGroup.add(coil);
+
+    // Three HV Bushings on Top
+    const bushingGeo = new THREE.CylinderGeometry(0.1, 0.14, 0.9, 16);
+    const bushingMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.25 });
+    [-0.7, 0, 0.7].forEach((xPos) => {
+      const bushing = new THREE.Mesh(bushingGeo, bushingMat);
+      bushing.position.set(xPos, 1.35, 0);
+      unitGroup.add(bushing);
+    });
+
+    // Called from mobile WebView (runJavaScript) or Chrome Web (postMessage)
+    let loadPercent = 50;
+    window.setLoadPercent = function(percent) {
+      loadPercent = Number(percent);
+      const temp = Math.round(38 + loadPercent * 0.42);
+      document.getElementById('statusText').textContent =
+        (loadPercent > 80 ? 'Overload Warning' : 'Nominal Load') + ' • ' + loadPercent + '%';
+      document.getElementById('tempText').textContent = temp + ' °C';
+
+      if (loadPercent > 80) {
+        coilMat.color.setHex(0xef4444);
+        coilMat.emissive.setHex(0xdc2626);
+      } else if (loadPercent > 60) {
+        coilMat.color.setHex(0xf59e0b);
+        coilMat.emissive.setHex(0xd97706);
+      } else {
+        coilMat.color.setHex(0x38bdf8);
+        coilMat.emissive.setHex(0x0284c7);
+      }
+    };
+
+    // Listen for slider updates from Chrome Web parent iframe
+    window.addEventListener('message', (event) => {
+      try {
+        const msg = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
+        if (msg && msg.type === 'setLoadPercent') {
+          window.setLoadPercent(msg.value);
+        }
+      } catch (_) {}
+    });
+
+    // Touch / Mouse Drag Rotation & Tap Event Back to Flutter
+    let isDragging = false;
+    let moved = false;
+    let prevX = 0;
+
+    window.addEventListener('pointerdown', (e) => {
+      isDragging = true;
+      moved = false;
+      prevX = e.clientX;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!isDragging) return;
+      const deltaX = e.clientX - prevX;
+      if (Math.abs(deltaX) > 3) moved = true;
+      unitGroup.rotation.y += deltaX * 0.012;
+      prevX = e.clientX;
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (isDragging && !moved) {
+        const payload = JSON.stringify({
+          source: 'eleesa_grid_3d',
+          component: '33/11 kV Power Transformer',
+          loadPercent: loadPercent,
+          status: loadPercent > 80 ? 'Thermal Alert' : 'Healthy'
+        });
+        if (window.FlutterBridge) {
+          window.FlutterBridge.postMessage(payload);
+        } else if (window.parent && window.parent !== window) {
+          window.parent.postMessage(payload, '*');
+        }
+      }
+      isDragging = false;
+    });
+
+    window.addEventListener('pointercancel', () => {
+      isDragging = false;
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      if (!isDragging) unitGroup.rotation.y += 0.004;
+      coil.rotation.z += 0.01 + (loadPercent * 0.0005);
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
