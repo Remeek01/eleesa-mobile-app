@@ -771,7 +771,7 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
             _drawerTile(
               p,
               Icons.calculate_outlined,
-              'EEE Tools & CGPA Calc',
+              'EEE Tools & CWA Calc',
               () {
                 Navigator.pop(context);
                 Navigator.push(

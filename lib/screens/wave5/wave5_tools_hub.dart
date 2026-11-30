@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import '../../theme/theme_controller.dart';
 
 typedef W5Map = Map<String, dynamic>;
 
@@ -29,44 +30,32 @@ class Wave5ToolsHub extends StatefulWidget {
 class _Wave5CourseRow {
   final TextEditingController codeCtrl;
   final TextEditingController creditsCtrl;
-  String grade;
+  final TextEditingController markCtrl;
 
   _Wave5CourseRow({
     required String code,
     required String credits,
-    this.grade = 'A',
+    required String mark,
   })  : codeCtrl = TextEditingController(text: code),
-        creditsCtrl = TextEditingController(text: credits);
+        creditsCtrl = TextEditingController(text: credits),
+        markCtrl = TextEditingController(text: mark);
 
   void dispose() {
     codeCtrl.dispose();
     creditsCtrl.dispose();
+    markCtrl.dispose();
   }
 }
 
 class _Wave5ToolsHubState extends State<Wave5ToolsHub>
     with SingleTickerProviderStateMixin {
   static const String _baseUrl = 'https://eleesa-backend.onrender.com';
-  static const Color _bgObsidian = Color(0xFF0E1116);
-  static const Color _cardSurface = Color(0xFF161A22);
-  static const Color _borderStroke = Color(0xFF262C3A);
-
-  static const Map<String, double> _gradePoints = {
-    'A+': 4.0,
-    'A': 4.0,
-    'B+': 3.5,
-    'B': 3.0,
-    'C+': 2.5,
-    'C': 2.0,
-    'D': 1.0,
-    'F': 0.0,
-  };
 
   late TabController _tabController;
   final List<_Wave5CourseRow> _courses = [
-    _Wave5CourseRow(code: 'EL 351', credits: '3', grade: 'A'),
-    _Wave5CourseRow(code: 'EL 353', credits: '3', grade: 'B+'),
-    _Wave5CourseRow(code: 'EL 356', credits: '2', grade: 'A'),
+    _Wave5CourseRow(code: 'EL 351', credits: '3', mark: '78'),
+    _Wave5CourseRow(code: 'EL 353', credits: '3', mark: '71'),
+    _Wave5CourseRow(code: 'EL 356', credits: '2', mark: '84'),
   ];
 
   final _voltageCtrl = TextEditingController(text: '415');
@@ -117,75 +106,118 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
     }
   }
 
-  void _snack(String msg) {
+  void _snack(String msg, EleesaPalette p) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        backgroundColor: const Color(0xFF1F2937),
+        backgroundColor: p.isDark ? const Color(0xFF1E293B) : const Color(0xFF0F172A),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         content: Text(msg, style: const TextStyle(color: Colors.white)),
       ),
     );
   }
 
+  (String, Color) _umatHonoursClass(double cwa, bool isDark) {
+    if (cwa >= 70.0) {
+      return ('First Class', isDark ? const Color(0xFF34D399) : const Color(0xFF059669));
+    } else if (cwa >= 60.0) {
+      return ('Second Class Upper', isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7));
+    } else if (cwa >= 50.0) {
+      return ('Second Class Lower', isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706));
+    } else if (cwa >= 40.0) {
+      return ('Pass', isDark ? const Color(0xFFFB923C) : const Color(0xFFEA580C));
+    }
+    return ('Fail', isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626));
+  }
+
   @override
   Widget build(BuildContext context) {
-    final accent = widget.accentColor;
-    return Scaffold(
-      backgroundColor: _bgObsidian,
-      appBar: AppBar(
-        backgroundColor: _bgObsidian,
-        title: const Text(
-          'EEE Tools, Forms & Help Desk',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-        ),
-        actions: [
-          IconButton(icon: Icon(Icons.refresh, color: accent), onPressed: _loadTickets),
-        ],
-        bottom: TabBar(
-          controller: _tabController,
-          indicatorColor: accent,
-          labelColor: accent,
-          unselectedLabelColor: Colors.white60,
-          labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-          tabs: const [
-            Tab(icon: Icon(Icons.calculate_outlined, size: 18), text: 'CGPA & Power'),
-            Tab(icon: Icon(Icons.description_outlined, size: 18), text: 'Forms'),
-            Tab(icon: Icon(Icons.support_agent_outlined, size: 18), text: 'Help Desk'),
-          ],
-        ),
-      ),
-      floatingActionButton: _tabController.index == 2
-          ? FloatingActionButton.extended(
-              backgroundColor: accent,
-              foregroundColor: Colors.black,
-              icon: const Icon(Icons.add_comment_outlined),
-              label: const Text('New Ticket', style: TextStyle(fontWeight: FontWeight.w700)),
-              onPressed: _openTicketDialog,
-            )
-          : null,
-      body: TabBarView(
-        controller: _tabController,
-        children: [
-          _buildToolsAndCgpaTab(accent),
-          _buildFormsTab(accent),
-          _buildHelpDeskTab(accent),
-        ],
-      ),
+    return ListenableBuilder(
+      listenable: eleesaTheme,
+      builder: (context, _) {
+        final p = eleesaTheme.paletteForRole(widget.userRole);
+        final accent = p.accent;
+        final emerald = p.isDark ? const Color(0xFF34D399) : const Color(0xFF059669);
+        final amber = p.isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706);
+        final violet = p.isDark ? const Color(0xFFA78BFA) : const Color(0xFF7C3AED);
+
+        return Scaffold(
+          backgroundColor: p.canvas,
+          appBar: AppBar(
+            backgroundColor: p.surface,
+            foregroundColor: p.textPrimary,
+            elevation: 0,
+            surfaceTintColor: Colors.transparent,
+            title: Text(
+              'EEE Tools, Forms & Help Desk',
+              style: TextStyle(
+                color: p.textPrimary,
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            actions: [
+              IconButton(
+                icon: Icon(Icons.refresh_rounded, color: accent),
+                tooltip: 'Refresh Help Desk',
+                onPressed: _loadTickets,
+              ),
+            ],
+            bottom: TabBar(
+              controller: _tabController,
+              indicatorColor: accent,
+              indicatorWeight: 3,
+              labelColor: accent,
+              unselectedLabelColor: p.textSecondary,
+              labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              tabs: const [
+                Tab(icon: Icon(Icons.calculate_rounded, size: 19), text: 'CWA & Power'),
+                Tab(icon: Icon(Icons.description_rounded, size: 19), text: 'Forms'),
+                Tab(icon: Icon(Icons.support_agent_rounded, size: 19), text: 'Help Desk'),
+              ],
+            ),
+          ),
+          floatingActionButton: _tabController.index == 2
+              ? FloatingActionButton.extended(
+                  backgroundColor: violet,
+                  foregroundColor: Colors.white,
+                  icon: const Icon(Icons.add_comment_rounded),
+                  label: const Text('New Ticket', style: TextStyle(fontWeight: FontWeight.w700)),
+                  onPressed: () => _openTicketDialog(p, violet),
+                )
+              : null,
+          body: TabBarView(
+            controller: _tabController,
+            children: [
+              _buildToolsAndCwaTab(p, accent, emerald, amber),
+              _buildFormsTab(p, emerald),
+              _buildHelpDeskTab(p, accent, emerald, amber, violet),
+            ],
+          ),
+        );
+      },
     );
   }
 
-  Widget _buildToolsAndCgpaTab(Color accent) {
+  Widget _buildToolsAndCwaTab(
+    EleesaPalette p,
+    Color accent,
+    Color emerald,
+    Color amber,
+  ) {
     double totalCredits = 0;
-    double weightedPoints = 0;
+    double weightedMarks = 0;
     for (final row in _courses) {
       final cr = double.tryParse(row.creditsCtrl.text.trim()) ?? 0;
-      final gp = _gradePoints[row.grade] ?? 0;
+      final mark = (double.tryParse(row.markCtrl.text.trim()) ?? 0).clamp(0.0, 100.0);
       if (cr > 0) {
         totalCredits += cr;
-        weightedPoints += cr * gp;
+        weightedMarks += cr * mark;
       }
     }
-    final gpa = totalCredits > 0 ? (weightedPoints / totalCredits) : 0.0;
+    final cwa = totalCredits > 0 ? (weightedMarks / totalCredits) : 0.0;
+    final (classStanding, classColor) = _umatHonoursClass(cwa, p.isDark);
 
     final vLine = double.tryParse(_voltageCtrl.text.trim()) ?? 0;
     final iLine = double.tryParse(_currentCtrl.text.trim()) ?? 0;
@@ -195,31 +227,105 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
     final reactiveQ = apparentS * math.sqrt((1.0 - pfClamped * pfClamped).clamp(0.0, 1.0));
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 40),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 40),
       children: [
+        // UMaT CWA Hero Summary Card
+        Container(
+          margin: const EdgeInsets.only(bottom: 14),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: p.isDark
+                  ? [const Color(0xFF0F2942), const Color(0xFF161A22)]
+                  : [const Color(0xFFE0F2FE), Colors.white],
+            ),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: accent.withValues(alpha: 0.45)),
+          ),
+          child: Row(
+            children: [
+              _iconBadge(Icons.school_rounded, accent, size: 48, iconSize: 26),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'UMaT SEMESTER CWA',
+                      style: TextStyle(
+                        color: accent,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.1,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Text(
+                          '${cwa.toStringAsFixed(2)}%',
+                          style: TextStyle(
+                            color: p.textPrimary,
+                            fontSize: 26,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        _badge(classStanding, classColor),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Credits: ${totalCredits.toStringAsFixed(0)} • Weighted Sum: ${weightedMarks.toStringAsFixed(1)}',
+                      style: TextStyle(color: p.textSecondary, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        // Course Marks Table Card
         _card(
+          p: p,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  Text(
-                    'SEMESTER GPA CALCULATOR',
-                    style: TextStyle(color: accent, fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 1.1),
+                  _iconBadge(Icons.calculate_rounded, accent),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Course Marks & Credit Hours',
+                          style: TextStyle(
+                            color: p.textPrimary,
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          'Formula: Σ(Mark % × Credits) ÷ ΣCredits',
+                          style: TextStyle(color: p.textSecondary, fontSize: 11.5),
+                        ),
+                      ],
+                    ),
                   ),
-                  const Spacer(),
-                  _badge('GPA ${gpa.toStringAsFixed(2)} / 4.00', Colors.greenAccent),
                 ],
               ),
-              const SizedBox(height: 6),
-              Text(
-                'Total Credit Hours: ${totalCredits.toStringAsFixed(0)} • Quality Points: ${weightedPoints.toStringAsFixed(1)}',
-                style: const TextStyle(color: Colors.white60, fontSize: 12),
-              ),
-              const SizedBox(height: 10),
-              ..._courses.map((row) {
+              const SizedBox(height: 14),
+              ...List.generate(_courses.length, (index) {
+                final row = _courses[index];
                 return Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.only(bottom: 10),
                   child: Row(
                     children: [
                       Expanded(
@@ -227,8 +333,8 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
                         child: TextField(
                           controller: row.codeCtrl,
                           onChanged: (_) => setState(() {}),
-                          style: const TextStyle(color: Colors.white, fontSize: 13),
-                          decoration: _deco('Course'),
+                          style: TextStyle(color: p.textPrimary, fontSize: 13, fontWeight: FontWeight.w600),
+                          decoration: _deco(p, 'Course Code'),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -238,50 +344,87 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
                           controller: row.creditsCtrl,
                           keyboardType: TextInputType.number,
                           onChanged: (_) => setState(() {}),
-                          style: const TextStyle(color: Colors.white, fontSize: 13),
-                          decoration: _deco('Cr'),
+                          style: TextStyle(color: p.textPrimary, fontSize: 13, fontWeight: FontWeight.w600),
+                          decoration: _deco(p, 'Credits'),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         flex: 2,
-                        child: DropdownButtonFormField<String>(
-                          initialValue: row.grade,
-                          dropdownColor: _cardSurface,
-                          style: TextStyle(color: accent, fontWeight: FontWeight.w700),
-                          items: _gradePoints.keys
-                              .map((g) => DropdownMenuItem(value: g, child: Text(g)))
-                              .toList(),
-                          onChanged: (v) => setState(() => row.grade = v ?? 'A'),
+                        child: TextField(
+                          controller: row.markCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          onChanged: (_) => setState(() {}),
+                          style: TextStyle(color: accent, fontSize: 13, fontWeight: FontWeight.w800),
+                          decoration: _deco(p, 'Mark %'),
                         ),
                       ),
+                      if (_courses.length > 1)
+                        IconButton(
+                          icon: Icon(Icons.remove_circle_outline_rounded, color: p.textSecondary, size: 20),
+                          tooltip: 'Remove Course',
+                          onPressed: () {
+                            setState(() {
+                              final removed = _courses.removeAt(index);
+                              removed.dispose();
+                            });
+                          },
+                        ),
                     ],
                   ),
                 );
               }),
               const SizedBox(height: 4),
               OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(side: BorderSide(color: accent), foregroundColor: accent),
-                icon: const Icon(Icons.add, size: 16),
-                label: const Text('Add Course Row'),
+                style: OutlinedButton.styleFrom(
+                  side: BorderSide(color: accent),
+                  foregroundColor: accent,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: const Text('Add Course Row', style: TextStyle(fontWeight: FontWeight.w700)),
                 onPressed: () {
                   setState(() {
-                    _courses.add(_Wave5CourseRow(code: 'EL 355', credits: '3', grade: 'B+'));
+                    _courses.add(_Wave5CourseRow(code: 'EL 355', credits: '3', mark: '75'));
                   });
                 },
               ),
             ],
           ),
         ),
+
+        // Three-Phase AC Power Calculator Card
         _card(
+          p: p,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'THREE-PHASE AC POWER CALCULATOR',
-                style: TextStyle(color: accent, fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 1.1),
+              Row(
+                children: [
+                  _iconBadge(Icons.bolt_rounded, amber),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Three-Phase AC Power Calculator',
+                          style: TextStyle(
+                            color: p.textPrimary,
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          'Balanced 3φ line-to-line power triangle (S = √3 · V_L · I_L)',
+                          style: TextStyle(color: p.textSecondary, fontSize: 11.5),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 14),
               Row(
                 children: [
                   Expanded(
@@ -289,8 +432,8 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
                       controller: _voltageCtrl,
                       keyboardType: TextInputType.number,
                       onChanged: (_) => setState(() {}),
-                      style: const TextStyle(color: Colors.white, fontSize: 13),
-                      decoration: _deco('V_Line (V)'),
+                      style: TextStyle(color: p.textPrimary, fontSize: 13, fontWeight: FontWeight.w600),
+                      decoration: _deco(p, 'V_Line (V)'),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -299,29 +442,36 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
                       controller: _currentCtrl,
                       keyboardType: TextInputType.number,
                       onChanged: (_) => setState(() {}),
-                      style: const TextStyle(color: Colors.white, fontSize: 13),
-                      decoration: _deco('I_Line (A)'),
+                      style: TextStyle(color: p.textPrimary, fontSize: 13, fontWeight: FontWeight.w600),
+                      decoration: _deco(p, 'I_Line (A)'),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: TextField(
                       controller: _pfCtrl,
-                      keyboardType: TextInputType.number,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
                       onChanged: (_) => setState(() {}),
-                      style: const TextStyle(color: Colors.white, fontSize: 13),
-                      decoration: _deco('PF (0-1)'),
+                      style: TextStyle(color: p.textPrimary, fontSize: 13, fontWeight: FontWeight.w600),
+                      decoration: _deco(p, 'PF (0-1)'),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 14),
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  _metricTile('Active (P)', '${(activeP / 1000).toStringAsFixed(2)} kW', Colors.greenAccent),
-                  _metricTile('Reactive (Q)', '${(reactiveQ / 1000).toStringAsFixed(2)} kVAR', Colors.amberAccent),
-                  _metricTile('Apparent (S)', '${(apparentS / 1000).toStringAsFixed(2)} kVA', accent),
+                  Expanded(
+                    child: _metricTile(p, 'Active (P)', '${(activeP / 1000).toStringAsFixed(2)} kW', emerald),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _metricTile(p, 'Reactive (Q)', '${(reactiveQ / 1000).toStringAsFixed(2)} kVAR', amber),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _metricTile(p, 'Apparent (S)', '${(apparentS / 1000).toStringAsFixed(2)} kVA', accent),
+                  ),
                 ],
               ),
             ],
@@ -331,56 +481,96 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
     );
   }
 
-  Widget _metricTile(String label, String val, Color color) {
+  Widget _metricTile(EleesaPalette p, String label, String val, Color color) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
       decoration: BoxDecoration(
-        color: _bgObsidian,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: _borderStroke),
+        color: color.withValues(alpha: p.isDark ? 0.12 : 0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
       child: Column(
         children: [
-          Text(label, style: const TextStyle(color: Colors.white54, fontSize: 11)),
-          const SizedBox(height: 2),
-          Text(val, style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: 13.5)),
+          Text(label, style: TextStyle(color: p.textSecondary, fontSize: 11, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 3),
+          Text(
+            val,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: 13),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildFormsTab(Color accent) {
+  Widget _buildFormsTab(EleesaPalette p, Color emerald) {
     final forms = [
-      ['Industrial Attachment Introductory Letter Request', 'UMaT EEE / Attachment Office • Required for ECG, GRIDCo, VRA & Mine placements', 'https://umat.edu.gh/eee/forms/attachment-letter'],
-      ['Laboratory Safety & Equipment Sign-Off Form', 'Power, Machines, Electronics, Control & Telecom Labs • Mandatory PPE checklist', 'https://umat.edu.gh/eee/forms/lab-clearance'],
-      ['Final-Year Capstone Project Proposal Template', 'Level 400 • Problem statement, block diagram, methodology & supervisor sign-off', 'https://umat.edu.gh/eee/forms/project-proposal'],
-      ['Course Registration & Add/Drop Slip', 'Academic Registry / Departmental Advisor • Semester 1 & 2 verification', 'https://umat.edu.gh/eee/forms/course-registration'],
+      (
+        'Industrial Attachment Introductory Letter Request',
+        'UMaT EEE / Attachment Office • Required for ECG, GRIDCo, VRA & Mine placements',
+        'https://umat.edu.gh/eee/forms/attachment-letter',
+        Icons.engineering_rounded,
+        const Color(0xFF0284C7),
+      ),
+      (
+        'Laboratory Safety & Equipment Sign-Off Form',
+        'Power, Machines, Electronics, Control & Telecom Labs • Mandatory PPE checklist',
+        'https://umat.edu.gh/eee/forms/lab-clearance',
+        Icons.health_and_safety_rounded,
+        emerald,
+      ),
+      (
+        'Final-Year Capstone Project Proposal Template',
+        'Level 400 • Problem statement, block diagram, methodology & supervisor sign-off',
+        'https://umat.edu.gh/eee/forms/project-proposal',
+        Icons.architecture_rounded,
+        const Color(0xFFD97706),
+      ),
+      (
+        'Course Registration & Add/Drop Slip',
+        'Academic Registry / Departmental Advisor • Semester 1 & 2 verification',
+        'https://umat.edu.gh/eee/forms/course-registration',
+        Icons.assignment_turned_in_rounded,
+        const Color(0xFF7C3AED),
+      ),
     ];
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 36),
       children: forms.map((f) {
+        final (title, subtitle, url, iconData, badgeColor) = f;
         return _card(
+          p: p,
           child: Row(
             children: [
-              Icon(Icons.picture_as_pdf_outlined, color: accent, size: 28),
+              _iconBadge(iconData, badgeColor, size: 44, iconSize: 22),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(f[0], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14)),
+                    Text(
+                      title,
+                      style: TextStyle(
+                        color: p.textPrimary,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                      ),
+                    ),
                     const SizedBox(height: 4),
-                    Text(f[1], style: const TextStyle(color: Colors.white60, fontSize: 12)),
+                    Text(
+                      subtitle,
+                      style: TextStyle(color: p.textSecondary, fontSize: 12),
+                    ),
                   ],
                 ),
               ),
               IconButton(
-                icon: Icon(Icons.copy, color: accent, size: 20),
+                icon: Icon(Icons.copy_rounded, color: badgeColor, size: 20),
                 tooltip: 'Copy Form Link',
                 onPressed: () {
-                  Clipboard.setData(ClipboardData(text: f[2]));
-                  _snack('Copied link for ${f[0]}.');
+                  Clipboard.setData(ClipboardData(text: url));
+                  _snack('Copied link for $title.', p);
                 },
               ),
             ],
@@ -390,34 +580,72 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
     );
   }
 
-  Widget _buildHelpDeskTab(Color accent) {
+  Widget _buildHelpDeskTab(
+    EleesaPalette p,
+    Color accent,
+    Color emerald,
+    Color amber,
+    Color violet,
+  ) {
     if (_loadingTickets) {
       return Center(child: CircularProgressIndicator(color: accent));
     }
+    if (_tickets.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _iconBadge(Icons.support_agent_rounded, violet, size: 56, iconSize: 30),
+              const SizedBox(height: 12),
+              Text(
+                'No Help Desk Tickets Yet',
+                style: TextStyle(color: p.textPrimary, fontSize: 16, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Tap "New Ticket" below to report a lab issue or reach ELEESA executives.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: p.textSecondary, fontSize: 13),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 90),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 90),
       children: _tickets.map((t) {
         final st = '${t['status']}';
-        final stColor = st == 'Resolved' ? Colors.greenAccent : (st == 'In Review' ? Colors.amberAccent : accent);
+        final stColor = st == 'Resolved' ? emerald : (st == 'In Review' ? amber : accent);
         return _card(
+          p: p,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  _badge('${t['category']}', accent),
+                  _badge('${t['category']}', violet),
                   const Spacer(),
                   _badge(st.toUpperCase(), stColor),
                 ],
               ),
               const SizedBox(height: 8),
-              Text('${t['subject']}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14.5)),
+              Text(
+                '${t['subject']}',
+                style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700, fontSize: 14.5),
+              ),
               const SizedBox(height: 4),
-              Text('${t['message']}', style: const TextStyle(color: Colors.white70, fontSize: 13)),
+              Text(
+                '${t['message']}',
+                style: TextStyle(color: p.textSecondary, fontSize: 13),
+              ),
               const SizedBox(height: 8),
               Text(
                 'By ${t['submitted_by']} (${t['sender_role']} • Lvl ${t['sender_level']})',
-                style: const TextStyle(color: Colors.white54, fontSize: 11.5),
+                style: TextStyle(color: p.textSecondary, fontSize: 11.5),
               ),
             ],
           ),
@@ -426,7 +654,7 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
     );
   }
 
-  void _openTicketDialog() {
+  void _openTicketDialog(EleesaPalette p, Color violet) {
     final subjCtrl = TextEditingController();
     final msgCtrl = TextEditingController();
     String category = 'Help Desk';
@@ -434,31 +662,62 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: _cardSurface,
-        title: const Text('Submit Help Desk Ticket', style: TextStyle(color: Colors.white)),
+        backgroundColor: p.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: p.border),
+        ),
+        title: Row(
+          children: [
+            _iconBadge(Icons.support_agent_rounded, violet, size: 36, iconSize: 20),
+            const SizedBox(width: 10),
+            Text(
+              'Submit Help Desk Ticket',
+              style: TextStyle(color: p.textPrimary, fontSize: 16, fontWeight: FontWeight.w800),
+            ),
+          ],
+        ),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               DropdownButtonFormField<String>(
                 initialValue: category,
-                dropdownColor: _cardSurface,
-                style: const TextStyle(color: Colors.white),
+                dropdownColor: p.surface,
+                style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
+                decoration: _deco(p, 'Category'),
                 items: ['Help Desk', 'Lab & Facility', 'Suggestion', 'Academic Query']
                     .map((c) => DropdownMenuItem(value: c, child: Text(c)))
                     .toList(),
                 onChanged: (v) => category = v ?? category,
               ),
-              const SizedBox(height: 10),
-              TextField(controller: subjCtrl, style: const TextStyle(color: Colors.white), decoration: _deco('Subject')),
-              const SizedBox(height: 10),
-              TextField(controller: msgCtrl, maxLines: 3, style: const TextStyle(color: Colors.white), decoration: _deco('Describe your request or feedback')),
+              const SizedBox(height: 12),
+              TextField(
+                controller: subjCtrl,
+                style: TextStyle(color: p.textPrimary),
+                decoration: _deco(p, 'Subject'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: msgCtrl,
+                maxLines: 3,
+                style: TextStyle(color: p.textPrimary),
+                decoration: _deco(p, 'Describe your request or feedback'),
+              ),
             ],
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text('Cancel', style: TextStyle(color: p.textSecondary)),
+          ),
           ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: violet,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
             onPressed: () async {
               if (subjCtrl.text.trim().isEmpty || msgCtrl.text.trim().isEmpty) return;
               Navigator.pop(ctx);
@@ -474,39 +733,61 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
                   'sender_level': widget.userLevel,
                 }),
               );
-              _snack('Ticket logged to ELEESA Help Desk!');
+              _snack('Ticket logged to ELEESA Help Desk!', p);
               _loadTickets();
             },
-            child: const Text('Submit Ticket'),
+            child: const Text('Submit Ticket', style: TextStyle(fontWeight: FontWeight.w700)),
           ),
         ],
       ),
     );
   }
 
-  InputDecoration _deco(String label) {
+  InputDecoration _deco(EleesaPalette p, String label) {
     return InputDecoration(
       labelText: label,
-      labelStyle: const TextStyle(color: Colors.white54, fontSize: 12.5),
+      labelStyle: TextStyle(color: p.textSecondary, fontSize: 12.5),
       filled: true,
-      fillColor: _bgObsidian,
-      border: OutlineInputBorder(
+      fillColor: p.canvas,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: _borderStroke),
+        borderSide: BorderSide(color: p.border),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: p.accent, width: 1.5),
       ),
     );
   }
 
-  Widget _card({required Widget child}) {
+  Widget _card({required EleesaPalette p, required Widget child}) {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: _cardSurface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: _borderStroke),
+        color: p.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: p.border),
       ),
       child: child,
+    );
+  }
+
+  Widget _iconBadge(
+    IconData icon,
+    Color color, {
+    double size = 40,
+    double iconSize = 20,
+  }) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Icon(icon, color: color, size: iconSize),
     );
   }
 
@@ -515,10 +796,13 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: color.withValues(alpha: 0.5)),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.45)),
       ),
-      child: Text(text, style: TextStyle(color: color, fontSize: 10.5, fontWeight: FontWeight.w700)),
+      child: Text(
+        text,
+        style: TextStyle(color: color, fontSize: 10.5, fontWeight: FontWeight.w800),
+      ),
     );
   }
 }

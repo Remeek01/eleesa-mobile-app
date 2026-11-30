@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../services/profile_service.dart';
 import '../../theme/theme_controller.dart';
 import '../../widgets/profile_onboarding_dialog.dart';
@@ -24,6 +26,8 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   final _profileService = ProfileService();
+  final _imagePicker = ImagePicker();
+
   Map<String, dynamic>? _profile;
   String _avatarData = '';
   bool _loading = true;
@@ -74,13 +78,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     await _loadProfile();
   }
 
-  Future<void> _openAvatarStudio(EleesaPalette palette) async {
+  Future<void> _openAvatarStudio(EleesaPalette palette, String displayName) async {
     final urlController = TextEditingController(
       text: _avatarData.startsWith('http') ? _avatarData : '',
     );
-    String selectedPreset = _avatarData.startsWith('preset:')
-        ? _avatarData
-        : 'preset:cyan';
+    String selectedPreset =
+        _avatarData.startsWith('preset:') ? _avatarData : 'preset:cyan';
+    String? pickedBase64 =
+        _avatarData.startsWith('data:image') ? _avatarData : null;
     bool saving = false;
 
     final presets = [
@@ -92,163 +97,353 @@ class _ProfileScreenState extends State<ProfileScreen> {
       {'id': 'preset:crimson', 'label': 'High-Volt Red', 'color': const Color(0xFFEF4444)},
     ];
 
+    final emerald =
+        palette.isDark ? const Color(0xFF34D399) : const Color(0xFF059669);
+
+    Future<void> pickDevicePhoto(
+      ImageSource source,
+      StateSetter setModalState,
+    ) async {
+      try {
+        final XFile? file = await _imagePicker.pickImage(
+          source: source,
+          maxWidth: 420,
+          maxHeight: 420,
+          imageQuality: 75,
+        );
+        if (file == null) return;
+        final Uint8List bytes = await file.readAsBytes();
+        final encoded = 'data:image/jpeg;base64,${base64Encode(bytes)}';
+        setModalState(() {
+          pickedBase64 = encoded;
+          urlController.clear();
+        });
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Could not access photo: $e'),
+            ),
+          );
+        }
+      }
+    }
+
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: palette.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setModalState) {
+            final previewData = urlController.text.trim().isNotEmpty
+                ? urlController.text.trim()
+                : (pickedBase64 ?? selectedPreset);
+
             return Padding(
               padding: EdgeInsets.fromLTRB(
                 20,
-                20,
+                18,
                 20,
                 MediaQuery.of(ctx).viewInsets.bottom + 24,
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'PROFILE PICTURE & CREST STUDIO',
-                    style: TextStyle(
-                      color: palette.accent,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.2,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 14),
+                        decoration: BoxDecoration(
+                          color: palette.border,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Choose an ELEESA Circuit Badge or Photo URL',
-                    style: TextStyle(
-                      color: palette.textPrimary,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
+                    Row(
+                      children: [
+                        _renderAvatarCircle(
+                          avatarValue: previewData,
+                          displayName: displayName,
+                          palette: palette,
+                          radius: 28,
+                          showCameraBadge: false,
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'PROFILE PHOTO & CREST STUDIO',
+                                style: TextStyle(
+                                  color: palette.accent,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.1,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                'Upload from Phone or Pick a Badge',
+                                style: TextStyle(
+                                  color: palette.textPrimary,
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 14),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: [
-                      for (final item in presets)
-                        GestureDetector(
-                          onTap: () {
-                            setModalState(() {
-                              selectedPreset = item['id'] as String;
-                              urlController.clear();
-                            });
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: selectedPreset == item['id'] &&
-                                      urlController.text.isEmpty
-                                  ? (item['color'] as Color).withValues(alpha: 0.2)
-                                  : palette.canvas,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: selectedPreset == item['id'] &&
-                                        urlController.text.isEmpty
-                                    ? (item['color'] as Color)
-                                    : palette.border,
+                    const SizedBox(height: 16),
+
+                    // Real Phone Photo Pickers (Gallery + Camera)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            onPressed: saving
+                                ? null
+                                : () => pickDevicePhoto(
+                                      ImageSource.gallery,
+                                      setModalState,
+                                    ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor:
+                                  palette.accent.withValues(alpha: 0.14),
+                              foregroundColor: palette.accent,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                side: BorderSide(
+                                  color: palette.accent.withValues(alpha: 0.5),
+                                ),
                               ),
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                CircleAvatar(
-                                  radius: 8,
-                                  backgroundColor: item['color'] as Color,
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  item['label'] as String,
-                                  style: TextStyle(
-                                    color: palette.textPrimary,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
+                            icon: const Icon(Icons.photo_library_rounded, size: 19),
+                            label: const Text(
+                              'Gallery Photo',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                              ),
                             ),
                           ),
                         ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: urlController,
-                    style: TextStyle(color: palette.textPrimary, fontSize: 13),
-                    decoration: InputDecoration(
-                      labelText: 'Or paste direct Photo URL (https://...)',
-                      labelStyle: TextStyle(color: palette.textSecondary),
-                      enabledBorder: OutlineInputBorder(
-                        borderSide: BorderSide(color: palette.border),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderSide: BorderSide(color: palette.accent),
-                        borderRadius: BorderRadius.circular(10),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            onPressed: saving
+                                ? null
+                                : () => pickDevicePhoto(
+                                      ImageSource.camera,
+                                      setModalState,
+                                    ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: emerald.withValues(alpha: 0.14),
+                              foregroundColor: emerald,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                side: BorderSide(
+                                  color: emerald.withValues(alpha: 0.5),
+                                ),
+                              ),
+                            ),
+                            icon: const Icon(Icons.camera_alt_rounded, size: 19),
+                            label: const Text(
+                              'Take Photo',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+
+                    Text(
+                      'OR SELECT AN ELEESA CIRCUIT BADGE',
+                      style: TextStyle(
+                        color: palette.textSecondary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  ElevatedButton(
-                    onPressed: saving
-                        ? null
-                        : () async {
-                            setModalState(() => saving = true);
-                            final chosen = urlController.text.trim().isNotEmpty
-                                ? urlController.text.trim()
-                                : selectedPreset;
-                            try {
-                              final saved = await _profileService.uploadAvatar(
-                                email: widget.email,
-                                avatarData: chosen,
-                              );
-                              if (mounted) {
-                                setState(() => _avatarData = saved);
-                              }
-                              if (ctx.mounted) Navigator.pop(ctx);
-                            } catch (e) {
-                              if (mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      e.toString().replaceFirst('Exception: ', ''),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final item in presets)
+                          GestureDetector(
+                            onTap: () {
+                              setModalState(() {
+                                selectedPreset = item['id'] as String;
+                                pickedBase64 = null;
+                                urlController.clear();
+                              });
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 11,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: pickedBase64 == null &&
+                                        selectedPreset == item['id'] &&
+                                        urlController.text.isEmpty
+                                    ? (item['color'] as Color)
+                                        .withValues(alpha: 0.18)
+                                    : palette.canvas,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: pickedBase64 == null &&
+                                          selectedPreset == item['id'] &&
+                                          urlController.text.isEmpty
+                                      ? (item['color'] as Color)
+                                      : palette.border,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  CircleAvatar(
+                                    radius: 7,
+                                    backgroundColor: item['color'] as Color,
+                                  ),
+                                  const SizedBox(width: 7),
+                                  Text(
+                                    item['label'] as String,
+                                    style: TextStyle(
+                                      color: palette.textPrimary,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
                                     ),
                                   ),
-                                );
-                              }
-                            } finally {
-                              if (ctx.mounted) {
-                                setModalState(() => saving = false);
-                              }
-                            }
-                          },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: palette.accent,
-                      foregroundColor: const Color(0xFF061018),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: urlController,
+                      onChanged: (_) => setModalState(() {
+                        if (urlController.text.trim().isNotEmpty) {
+                          pickedBase64 = null;
+                        }
+                      }),
+                      style: TextStyle(color: palette.textPrimary, fontSize: 13),
+                      decoration: InputDecoration(
+                        labelText: 'Or paste direct Photo URL (https://...)',
+                        labelStyle: TextStyle(
+                          color: palette.textSecondary,
+                          fontSize: 12.5,
+                        ),
+                        filled: true,
+                        fillColor: palette.canvas,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderSide: BorderSide(color: palette.border),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderSide: BorderSide(color: palette.accent),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                       ),
                     ),
-                    child: Text(
-                      saving ? 'Syncing Avatar...' : 'Save Profile Picture',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    const SizedBox(height: 16),
+                    ElevatedButton.icon(
+                      onPressed: saving
+                          ? null
+                          : () async {
+                              setModalState(() => saving = true);
+                              final chosen = urlController.text.trim().isNotEmpty
+                                  ? urlController.text.trim()
+                                  : (pickedBase64 ?? selectedPreset);
+                              try {
+                                final saved = await _profileService.uploadAvatar(
+                                  email: widget.email,
+                                  avatarData: chosen,
+                                );
+                                if (mounted) {
+                                  setState(() => _avatarData = saved);
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      backgroundColor: palette.isDark
+                                          ? const Color(0xFF1E293B)
+                                          : const Color(0xFF0F172A),
+                                      behavior: SnackBarBehavior.floating,
+                                      content: const Text(
+                                        'Profile picture updated!',
+                                        style: TextStyle(color: Colors.white),
+                                      ),
+                                    ),
+                                  );
+                                }
+                                if (ctx.mounted) Navigator.pop(ctx);
+                              } catch (e) {
+                                if (mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        e
+                                            .toString()
+                                            .replaceFirst('Exception: ', ''),
+                                      ),
+                                    ),
+                                  );
+                                }
+                              } finally {
+                                if (ctx.mounted) {
+                                  setModalState(() => saving = false);
+                                }
+                              }
+                            },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: palette.accent,
+                        foregroundColor: palette.isDark
+                            ? const Color(0xFF061018)
+                            : Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      icon: Icon(
+                        saving
+                            ? Icons.sync_rounded
+                            : Icons.check_circle_rounded,
+                        size: 19,
+                      ),
+                      label: Text(
+                        saving
+                            ? 'Uploading Profile Picture...'
+                            : 'Save Profile Picture',
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             );
           },
@@ -257,40 +452,80 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _buildAvatarWidget(String displayName, EleesaPalette p) {
+  Widget _renderAvatarCircle({
+    required String avatarValue,
+    required String displayName,
+    required EleesaPalette palette,
+    double radius = 30,
+    bool showCameraBadge = true,
+  }) {
     final initial =
         displayName.isNotEmpty ? displayName[0].toUpperCase() : 'E';
 
-    if (_avatarData.startsWith('http://') ||
-        _avatarData.startsWith('https://')) {
-      return CircleAvatar(
-        radius: 28,
-        backgroundColor: p.accent,
-        backgroundImage: NetworkImage(_avatarData),
+    Widget coreAvatar;
+
+    if (avatarValue.startsWith('http://') ||
+        avatarValue.startsWith('https://')) {
+      coreAvatar = CircleAvatar(
+        radius: radius,
+        backgroundColor: palette.accent.withValues(alpha: 0.2),
+        backgroundImage: NetworkImage(avatarValue),
       );
-    }
-
-    if (_avatarData.startsWith('data:image')) {
+    } else if (avatarValue.startsWith('data:image')) {
+      Uint8List? decoded;
       try {
-        final b64 = _avatarData.split(',').last;
-        return CircleAvatar(
-          radius: 28,
-          backgroundColor: p.accent,
-          backgroundImage: MemoryImage(base64Decode(b64)),
-        );
+        decoded = base64Decode(avatarValue.split(',').last);
       } catch (_) {}
+      if (decoded != null) {
+        coreAvatar = CircleAvatar(
+          radius: radius,
+          backgroundColor: palette.accent.withValues(alpha: 0.2),
+          backgroundImage: MemoryImage(decoded),
+        );
+      } else {
+        coreAvatar = _presetAvatarCircle(initial, palette.accent, radius);
+      }
+    } else {
+      Color ringColor = palette.accent;
+      if (avatarValue == 'preset:amber') ringColor = const Color(0xFFF59E0B);
+      if (avatarValue == 'preset:emerald') ringColor = const Color(0xFF10B981);
+      if (avatarValue == 'preset:cobalt') ringColor = const Color(0xFF3B82F6);
+      if (avatarValue == 'preset:violet') ringColor = const Color(0xFF8B5CF6);
+      if (avatarValue == 'preset:crimson') ringColor = const Color(0xFFEF4444);
+      coreAvatar = _presetAvatarCircle(initial, ringColor, radius);
     }
 
-    Color ringColor = p.accent;
-    if (_avatarData == 'preset:amber') ringColor = const Color(0xFFF59E0B);
-    if (_avatarData == 'preset:emerald') ringColor = const Color(0xFF10B981);
-    if (_avatarData == 'preset:cobalt') ringColor = const Color(0xFF3B82F6);
-    if (_avatarData == 'preset:violet') ringColor = const Color(0xFF8B5CF6);
-    if (_avatarData == 'preset:crimson') ringColor = const Color(0xFFEF4444);
+    if (!showCameraBadge) return coreAvatar;
 
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        coreAvatar,
+        Positioned(
+          right: -2,
+          bottom: -2,
+          child: Container(
+            padding: const EdgeInsets.all(5),
+            decoration: BoxDecoration(
+              color: palette.accent,
+              shape: BoxShape.circle,
+              border: Border.all(color: palette.surface, width: 2),
+            ),
+            child: Icon(
+              Icons.camera_alt_rounded,
+              size: 12,
+              color: palette.isDark ? const Color(0xFF061018) : Colors.white,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _presetAvatarCircle(String initial, Color ringColor, double radius) {
     return Container(
-      width: 56,
-      height: 56,
+      width: radius * 2,
+      height: radius * 2,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: ringColor.withValues(alpha: 0.18),
@@ -301,8 +536,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         initial,
         style: TextStyle(
           color: ringColor,
-          fontWeight: FontWeight.bold,
-          fontSize: 22,
+          fontWeight: FontWeight.w900,
+          fontSize: radius * 0.78,
         ),
       ),
     );
@@ -316,7 +551,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String _sensitiveVal(dynamic raw) {
     final s = (raw ?? '').toString().trim();
     if (s.isEmpty) return 'Not set';
-    return _revealSensitive ? s : '\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022';
+    return _revealSensitive ? s : '••••••••••';
   }
 
   @override
@@ -330,25 +565,58 @@ class _ProfileScreenState extends State<ProfileScreen> {
             widget.roleKey == 'student' || widget.roleKey == 'executive';
         final displayName = _val(p['full_name'] ?? widget.fullName);
 
+        final blue =
+            palette.isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7);
+        final emerald =
+            palette.isDark ? const Color(0xFF34D399) : const Color(0xFF059669);
+        final amber =
+            palette.isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706);
+        final violet =
+            palette.isDark ? const Color(0xFFA78BFA) : const Color(0xFF7C3AED);
+        final coral =
+            palette.isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626);
+
         final bodyContent = _loading
             ? Center(child: CircularProgressIndicator(color: palette.accent))
             : RefreshIndicator(
                 onRefresh: _loadProfile,
                 child: ListView(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
                   children: [
+                    // Hero Student/Staff Card
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: palette.surface,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: palette.border),
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: palette.isDark
+                              ? [
+                                  const Color(0xFF0F2942),
+                                  const Color(0xFF161A22),
+                                ]
+                              : [
+                                  const Color(0xFFE0F2FE),
+                                  Colors.white,
+                                ],
+                        ),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: palette.accent.withValues(alpha: 0.45),
+                        ),
                       ),
                       child: Row(
                         children: [
                           GestureDetector(
-                            onTap: () => _openAvatarStudio(palette),
-                            child: _buildAvatarWidget(displayName, palette),
+                            onTap: () =>
+                                _openAvatarStudio(palette, displayName),
+                            child: _renderAvatarCircle(
+                              avatarValue: _avatarData,
+                              displayName: displayName,
+                              palette: palette,
+                              radius: 31,
+                              showCameraBadge: true,
+                            ),
                           ),
                           const SizedBox(width: 14),
                           Expanded(
@@ -359,45 +627,86 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   displayName,
                                   style: TextStyle(
                                     color: palette.textPrimary,
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
+                                    fontSize: 16.5,
+                                    fontWeight: FontWeight.w800,
                                   ),
                                 ),
                                 const SizedBox(height: 4),
-                                Text(
-                                  'AES-256-GCM VAULT \u2022 ${widget.roleKey.toUpperCase()}',
-                                  style: TextStyle(
-                                    color: palette.accent,
-                                    fontSize: 11,
-                                    letterSpacing: 0.9,
-                                    fontWeight: FontWeight.w700,
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
                                   ),
-                                ),
-                                const SizedBox(height: 6),
-                                GestureDetector(
-                                  onTap: () => _openAvatarStudio(palette),
+                                  decoration: BoxDecoration(
+                                    color:
+                                        palette.accent.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
                                   child: Text(
-                                    'Change Profile Photo / Badge',
+                                    'AES-256-GCM • ${widget.roleKey.toUpperCase()}',
                                     style: TextStyle(
                                       color: palette.accent,
-                                      fontSize: 12,
-                                      decoration: TextDecoration.underline,
-                                      fontWeight: FontWeight.w600,
+                                      fontSize: 10.5,
+                                      letterSpacing: 0.8,
+                                      fontWeight: FontWeight.w800,
                                     ),
+                                  ),
+                                ),
+                                const SizedBox(height: 7),
+                                GestureDetector(
+                                  onTap: () =>
+                                      _openAvatarStudio(palette, displayName),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.add_a_photo_rounded,
+                                        size: 14,
+                                        color: palette.accent,
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Text(
+                                        'Upload Photo / Badge',
+                                        style: TextStyle(
+                                          color: palette.accent,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                          TextButton(
+                          OutlinedButton.icon(
                             onPressed: () => setState(
                               () => _revealSensitive = !_revealSensitive,
                             ),
-                            child: Text(
-                              _revealSensitive ? 'Hide PII' : 'Reveal PII',
-                              style: TextStyle(
-                                color: palette.accent,
-                                fontWeight: FontWeight.bold,
+                            style: OutlinedButton.styleFrom(
+                              side: BorderSide(
+                                color: palette.accent.withValues(alpha: 0.6),
+                              ),
+                              foregroundColor: palette.accent,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            icon: Icon(
+                              _revealSensitive
+                                  ? Icons.visibility_off_rounded
+                                  : Icons.visibility_rounded,
+                              size: 16,
+                            ),
+                            label: Text(
+                              _revealSensitive ? 'Hide' : 'Reveal',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
@@ -405,93 +714,158 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    _tile(palette, 'Full Name', displayName),
-                    _tile(palette, 'Email Address', widget.email),
+
+                    _tile(
+                      palette,
+                      icon: Icons.badge_rounded,
+                      badgeColor: blue,
+                      label: 'Full Name',
+                      value: displayName,
+                    ),
+                    _tile(
+                      palette,
+                      icon: Icons.alternate_email_rounded,
+                      badgeColor: violet,
+                      label: 'Email Address',
+                      value: widget.email,
+                    ),
                     if (isStudent) ...[
                       _tile(
                         palette,
-                        'Student Index Number',
-                        _val(p['index_number']),
+                        icon: Icons.tag_rounded,
+                        badgeColor: emerald,
+                        label: 'Student Index Number',
+                        value: _val(p['index_number']),
                       ),
                       _tile(
                         palette,
-                        'Academic Level',
-                        p['level'] != null && p['level'].toString().isNotEmpty
+                        icon: Icons.school_rounded,
+                        badgeColor: amber,
+                        label: 'Academic Level',
+                        value: p['level'] != null &&
+                                p['level'].toString().isNotEmpty
                             ? 'Level ${p['level']}'
                             : 'Level Not set',
                       ),
                       _tile(
                         palette,
-                        'Specialization',
-                        _val(p['specialization']),
-                      ),
-                      _tile(palette, 'Gender', _val(p['gender'])),
-                      _tile(
-                        palette,
-                        'Date of Birth (Encrypted)',
-                        _sensitiveVal(p['dob']),
+                        icon: Icons.bolt_rounded,
+                        badgeColor: blue,
+                        label: 'Specialization',
+                        value: _val(p['specialization']),
                       ),
                       _tile(
                         palette,
-                        'Phone Number (Encrypted)',
-                        _sensitiveVal(p['phone']),
+                        icon: Icons.person_outline_rounded,
+                        badgeColor: violet,
+                        label: 'Gender',
+                        value: _val(p['gender']),
                       ),
                       _tile(
                         palette,
-                        'Hostel / Residence (Encrypted)',
-                        _sensitiveVal(p['hostel']),
+                        icon: Icons.cake_rounded,
+                        badgeColor: amber,
+                        label: 'Date of Birth (Encrypted)',
+                        value: _sensitiveVal(p['dob']),
                       ),
                       _tile(
                         palette,
-                        'Guardian Emergency Contact (Encrypted)',
-                        _sensitiveVal(p['emergency_contact']),
+                        icon: Icons.phone_android_rounded,
+                        badgeColor: emerald,
+                        label: 'Phone Number (Encrypted)',
+                        value: _sensitiveVal(p['phone']),
+                      ),
+                      _tile(
+                        palette,
+                        icon: Icons.home_work_rounded,
+                        badgeColor: blue,
+                        label: 'Hostel / Residence (Encrypted)',
+                        value: _sensitiveVal(p['hostel']),
+                      ),
+                      _tile(
+                        palette,
+                        icon: Icons.emergency_rounded,
+                        badgeColor: coral,
+                        label: 'Guardian Emergency Contact (Encrypted)',
+                        value: _sensitiveVal(p['emergency_contact']),
                       ),
                     ] else ...[
-                      _tile(palette, 'Staff ID', _val(p['staff_id'])),
                       _tile(
                         palette,
-                        'Academic Title',
-                        _val(p['academic_title']),
+                        icon: Icons.badge_outlined,
+                        badgeColor: emerald,
+                        label: 'Staff ID',
+                        value: _val(p['staff_id']),
                       ),
                       _tile(
                         palette,
-                        'Specialization',
-                        _val(p['specialization']),
-                      ),
-                      _tile(palette, 'Office Hours', _val(p['office_hours'])),
-                      _tile(palette, 'Gender', _val(p['gender'])),
-                      _tile(
-                        palette,
-                        'Date of Birth (Encrypted)',
-                        _sensitiveVal(p['dob']),
+                        icon: Icons.workspace_premium_rounded,
+                        badgeColor: amber,
+                        label: 'Academic Title',
+                        value: _val(p['academic_title']),
                       ),
                       _tile(
                         palette,
-                        'Phone Number (Encrypted)',
-                        _sensitiveVal(p['phone']),
+                        icon: Icons.bolt_rounded,
+                        badgeColor: blue,
+                        label: 'Specialization',
+                        value: _val(p['specialization']),
                       ),
                       _tile(
                         palette,
-                        'Office Line (Encrypted)',
-                        _sensitiveVal(p['office_line']),
+                        icon: Icons.schedule_rounded,
+                        badgeColor: violet,
+                        label: 'Office Hours',
+                        value: _val(p['office_hours']),
+                      ),
+                      _tile(
+                        palette,
+                        icon: Icons.person_outline_rounded,
+                        badgeColor: violet,
+                        label: 'Gender',
+                        value: _val(p['gender']),
+                      ),
+                      _tile(
+                        palette,
+                        icon: Icons.cake_rounded,
+                        badgeColor: amber,
+                        label: 'Date of Birth (Encrypted)',
+                        value: _sensitiveVal(p['dob']),
+                      ),
+                      _tile(
+                        palette,
+                        icon: Icons.phone_android_rounded,
+                        badgeColor: emerald,
+                        label: 'Phone Number (Encrypted)',
+                        value: _sensitiveVal(p['phone']),
+                      ),
+                      _tile(
+                        palette,
+                        icon: Icons.call_rounded,
+                        badgeColor: coral,
+                        label: 'Office Line (Encrypted)',
+                        value: _sensitiveVal(p['office_line']),
                       ),
                     ],
-                    const SizedBox(height: 12),
-                    ElevatedButton(
+                    const SizedBox(height: 14),
+                    ElevatedButton.icon(
                       onPressed: _editProfile,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: palette.accent,
-                        foregroundColor: const Color(0xFF061018),
+                        foregroundColor: palette.isDark
+                            ? const Color(0xFF061018)
+                            : Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 15),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(14),
                         ),
                       ),
-                      child: const Text(
+                      icon: const Icon(Icons.edit_note_rounded, size: 20),
+                      label: const Text(
                         'Edit Encrypted Profile',
                         style: TextStyle(
                           fontSize: 15,
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ),
@@ -506,18 +880,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
         return Scaffold(
           backgroundColor: palette.canvas,
           appBar: AppBar(
-            title: const Text('Encrypted Profile Vault'),
+            title: const Text(
+              'Encrypted Profile Vault',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            ),
             backgroundColor: palette.surface,
             foregroundColor: palette.textPrimary,
+            elevation: 0,
+            surfaceTintColor: Colors.transparent,
             actions: [
-              TextButton(
+              TextButton.icon(
                 onPressed: () =>
                     setState(() => _revealSensitive = !_revealSensitive),
-                child: Text(
+                icon: Icon(
+                  _revealSensitive
+                      ? Icons.visibility_off_rounded
+                      : Icons.visibility_rounded,
+                  size: 17,
+                  color: palette.accent,
+                ),
+                label: Text(
                   _revealSensitive ? 'Hide PII' : 'Reveal PII',
                   style: TextStyle(
                     color: palette.accent,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -529,18 +915,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _tile(EleesaPalette palette, String label, String value) {
+  Widget _tile(
+    EleesaPalette palette, {
+    required IconData icon,
+    required Color badgeColor,
+    required String label,
+    required String value,
+  }) {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: palette.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: palette.border),
       ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: badgeColor.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, color: badgeColor, size: 18),
+          ),
+          const SizedBox(width: 12),
           Expanded(
             flex: 3,
             child: Text(
@@ -552,7 +953,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
           Expanded(
             flex: 2,
             child: Text(
@@ -561,7 +962,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               style: TextStyle(
                 color: palette.textPrimary,
                 fontSize: 13.5,
-                fontWeight: FontWeight.bold,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
