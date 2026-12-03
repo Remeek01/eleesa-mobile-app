@@ -35,6 +35,7 @@ jobs:
           --track=stable
           --release-version=latest
           --allow-asset-diffs
+          --allow-native-diffs
 
   patch-ios:
     name: Patch iOS (Stable)
@@ -55,4 +56,5 @@ jobs:
           --track=stable
           --release-version=latest
           --allow-asset-diffs
+          --allow-native-diffs
           -- --no-codesign
