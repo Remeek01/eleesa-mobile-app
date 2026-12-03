@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../services/profile_service.dart';
 import '../../theme/theme_controller.dart';
+import '../../widgets/eleesa_avatar.dart';
 
 typedef JsonMap = Map<String, dynamic>;
 typedef JsonMapList = List<JsonMap>;
@@ -108,7 +109,7 @@ class _VisitorPortalScreenState extends State<VisitorPortalScreen> {
                         ),
                       ),
                       Text(
-                        'PUBLIC ACCESS \u2022 NO LOGIN REQUIRED',
+                        'PUBLIC ACCESS \u2022 LIVE POSTGRESQL SYNC',
                         style: TextStyle(
                           fontSize: 9.5,
                           letterSpacing: 1.1,
@@ -235,6 +236,9 @@ class _VisitorPortalScreenState extends State<VisitorPortalScreen> {
   }
 
   Widget _buildAboutTab(EleesaPalette p) {
+    final hodMsg = (_about['hod_message'] ?? '').toString().trim();
+    final presMsg = (_about['president_message'] ?? '').toString().trim();
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -245,19 +249,26 @@ class _VisitorPortalScreenState extends State<VisitorPortalScreen> {
                   'Department of Electrical & Electronic Engineering')
               .toString(),
           body:
-              '${_about['institution'] ?? 'University of Mines and Technology (UMaT)'}\n${_about['history'] ?? ''}',
+              '${_about['institution'] ?? 'University of Mines and Technology (UMaT)'}\n${(_about['association'] ?? '').toString()}\n\n${_about['history'] ?? ''}',
         ),
-        const SizedBox(height: 12),
-        _sectionCard(
-       p,
-       kicker: 'CAMPUS LOCATION & HOURS',
-       title:
-           (_about['location'] ?? 'Faculty of Engineering Block').toString(),
-       body:
-           'Office Hours: ${_about['office_hours'] ?? 'Mon - Fri, 8:00 AM - 5:00 PM'}\n'
-           'Email: ${_about['contact_email'] ?? 'eee.dept@umat.edu.gh'}\n'
-           'Phone: ${_about['contact_phone'] ?? '+233 (0) 312 320 324'}',
-     ),
+        if (hodMsg.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _sectionCard(
+            p,
+            kicker: 'HEAD OF DEPARTMENT MESSAGE',
+            title: 'From the Office of the HoD',
+            body: hodMsg,
+          ),
+        ],
+        if (presMsg.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _sectionCard(
+            p,
+            kicker: 'ELEESA PRESIDENT MESSAGE',
+            title: 'Student Leadership Address',
+            body: presMsg,
+          ),
+        ],
         const SizedBox(height: 12),
         _sectionCard(
           p,
@@ -270,9 +281,12 @@ class _VisitorPortalScreenState extends State<VisitorPortalScreen> {
         _sectionCard(
           p,
           kicker: 'CAMPUS LOCATION & HOURS',
-          title: (_about['location'] ?? 'Faculty of Engineering Block').toString(),
+          title:
+              (_about['location'] ?? 'Faculty of Engineering Block').toString(),
           body:
-              'Office Hours: ${_about['office_hours'] ?? 'Mon - Fri, 8:00 AM - 5:00 PM'}',
+              'Office Hours: ${_about['office_hours'] ?? 'Mon - Fri, 8:00 AM - 5:00 PM'}\n'
+              'Email: ${_about['contact_email'] ?? 'eee.dept@umat.edu.gh'}\n'
+              'Phone: ${_about['contact_phone'] ?? '+233 (0) 312 320 324'}',
         ),
       ],
     );
@@ -405,6 +419,7 @@ class _VisitorPortalScreenState extends State<VisitorPortalScreen> {
         final badgeColor =
             isHod ? const Color(0xFF10B981) : const Color(0xFFF59E0B);
         final name = (s['full_name'] ?? 'Faculty Member').toString();
+        final avatarData = (s['avatar_data'] ?? '').toString();
         return Container(
           margin: const EdgeInsets.only(bottom: 12),
           padding: const EdgeInsets.all(16),
@@ -416,17 +431,11 @@ class _VisitorPortalScreenState extends State<VisitorPortalScreen> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CircleAvatar(
+              EleesaAvatar(
+                name: name,
+                avatarData: avatarData,
                 radius: 24,
-                backgroundColor: badgeColor.withValues(alpha: 0.2),
-                child: Text(
-                  name.isNotEmpty ? name[0].toUpperCase() : 'F',
-                  style: TextStyle(
-                    color: badgeColor,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 18,
-                  ),
-                ),
+                accentColor: badgeColor,
               ),
               const SizedBox(width: 14),
               Expanded(

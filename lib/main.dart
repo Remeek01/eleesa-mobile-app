@@ -21,8 +21,20 @@ class EleesaApp extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           theme: eleesaTheme.buildThemeData(),
           builder: (context, child) {
-            return ElectricSparkOverlay(
-              child: child ?? const SizedBox.shrink(),
+            final mq = MediaQuery.of(context);
+            return MediaQuery(
+              data: mq.copyWith(
+                textScaler: TextScaler.linear(eleesaTheme.fontScale),
+              ),
+              child: DefaultTextStyle.merge(
+                style: TextStyle(
+                  fontFamily: eleesaTheme.fontFamily,
+                  fontFamilyFallback: eleesaTheme.fontFamilyFallback,
+                ),
+                child: ElectricSparkOverlay(
+                  child: child ?? const SizedBox.shrink(),
+                ),
+              ),
             );
           },
           home: const LoginScreen(),

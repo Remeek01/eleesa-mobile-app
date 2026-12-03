@@ -10,12 +10,14 @@ class AnnouncementsScreen extends StatefulWidget {
   final String userRole;
   final String userName;
   final String userEmail;
+  final bool embedded;
 
   const AnnouncementsScreen({
     super.key,
     this.userRole = 'visitor',
     this.userName = 'Visitor',
     this.userEmail = '',
+    this.embedded = false,
   });
 
   @override
@@ -78,6 +80,20 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  (IconData, Color) _categoryVisuals(String category) {
+    final lower = category.toLowerCase();
+    if (lower.contains('urgent') || lower.contains('alert')) {
+      return (Icons.notification_important_rounded, EleesaIconColors.coral);
+    }
+    if (lower.contains('ieee') || lower.contains('ghie')) {
+      return (Icons.bolt_rounded, EleesaIconColors.cyan);
+    }
+    if (lower.contains('event') || lower.contains('competition')) {
+      return (Icons.emoji_events_rounded, EleesaIconColors.violet);
+    }
+    return (Icons.school_rounded, EleesaIconColors.blue);
   }
 
   Future<void> _handleRsvpTap(Announcement notice) async {
@@ -211,8 +227,14 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                             const SizedBox(height: 14),
                             Row(
                               children: [
-                                Icon(Icons.bolt, color: p.accent, size: 22),
-                                const SizedBox(width: 8),
+                                EleesaColoredIcon(
+                                  Icons.campaign_rounded,
+                                  color: p.accent,
+                                  secondaryColor: EleesaIconColors.amber,
+                                  size: 36,
+                                  iconSize: 18,
+                                ),
+                                const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
                                     'Broadcast Department Notice',
@@ -251,7 +273,16 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                               decoration: InputDecoration(
                                 labelText: 'Notice Headline',
                                 labelStyle: TextStyle(color: p.textSecondary),
-                                prefixIcon: Icon(Icons.title, color: p.accent),
+                                prefixIcon: Padding(
+                                  padding: const EdgeInsets.all(8.0),
+                                  child: EleesaColoredIcon(
+                                    Icons.title_rounded,
+                                    color: p.accent,
+                                    size: 28,
+                                    iconSize: 15,
+                                    borderRadius: 8,
+                                  ),
+                                ),
                                 enabledBorder: OutlineInputBorder(
                                   borderSide: BorderSide(color: p.border),
                                   borderRadius: BorderRadius.circular(12),
@@ -284,18 +315,19 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                               children:
                                   _categories.where((c) => c != 'All').map((cat) {
                                 final selected = chosenCategory == cat;
+                                final (_, catColor) = _categoryVisuals(cat);
                                 return ChoiceChip(
                                   label: Text(cat),
                                   selected: selected,
                                   selectedColor:
-                                      p.accent.withValues(alpha: 0.22),
+                                      catColor.withValues(alpha: 0.22),
                                   backgroundColor: p.canvas,
                                   side: BorderSide(
-                                    color: selected ? p.accent : p.border,
+                                    color: selected ? catColor : p.border,
                                   ),
                                   labelStyle: TextStyle(
                                     color:
-                                        selected ? p.accent : p.textSecondary,
+                                        selected ? catColor : p.textSecondary,
                                     fontWeight: FontWeight.bold,
                                     fontSize: 12,
                                   ),
@@ -318,9 +350,15 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                                   fontSize: 12.5,
                                 ),
                                 labelStyle: TextStyle(color: p.textSecondary),
-                                prefixIcon: Icon(
-                                  Icons.event_outlined,
-                                  color: p.accent,
+                                prefixIcon: const Padding(
+                                  padding: EdgeInsets.all(8.0),
+                                  child: EleesaColoredIcon(
+                                    Icons.event_rounded,
+                                    color: EleesaIconColors.amber,
+                                    size: 28,
+                                    iconSize: 15,
+                                    borderRadius: 8,
+                                  ),
                                 ),
                                 suffixIcon: eventDateCtrl.text.isNotEmpty
                                     ? IconButton(
@@ -472,46 +510,57 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
 
         return Scaffold(
           backgroundColor: p.canvas,
-          appBar: AppBar(
-            backgroundColor: p.surface,
-            foregroundColor: p.textPrimary,
-            title: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Department Notices & Events',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: p.textPrimary,
+          appBar: widget.embedded
+              ? null
+              : AppBar(
+                  backgroundColor: p.surface,
+                  foregroundColor: p.textPrimary,
+                  title: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Department Notices & Events',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: p.textPrimary,
+                        ),
+                      ),
+                      Text(
+                        _canPublish
+                            ? 'EXECUTIVE / STAFF BROADCAST MODE'
+                            : 'LIVE ELEESA & IEEE/GhIE FEED',
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          letterSpacing: 1.0,
+                          fontWeight: FontWeight.w800,
+                          color: p.accent,
+                        ),
+                      ),
+                    ],
                   ),
+                  actions: [
+                    Padding(
+                      padding: const EdgeInsets.only(right: 10),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: _loadNotices,
+                        child: EleesaColoredIcon(
+                          Icons.refresh_rounded,
+                          color: p.accent,
+                          secondaryColor: const Color.fromARGB(255, 18, 177, 124),
+                          size: 34,
+                          iconSize: 17,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                Text(
-                  _canPublish
-                      ? 'EXECUTIVE / STAFF BROADCAST MODE'
-                      : 'LIVE ELEESA & IEEE/GhIE FEED',
-                  style: TextStyle(
-                    fontSize: 9.5,
-                    letterSpacing: 1.0,
-                    fontWeight: FontWeight.w800,
-                    color: p.accent,
-                  ),
-                ),
-              ],
-            ),
-            actions: [
-              IconButton(
-                tooltip: 'Refresh Notices',
-                icon: Icon(Icons.refresh, color: p.accent),
-                onPressed: _loadNotices,
-              ),
-            ],
-          ),
           floatingActionButton: _canPublish
               ? FloatingActionButton.extended(
                   backgroundColor: p.accent,
                   foregroundColor: const Color(0xFF061018),
-                  icon: const Icon(Icons.add_alert_outlined),
+                  icon: const Icon(Icons.add_alert_rounded),
                   label: const Text(
                     'Post Notice',
                     style: TextStyle(fontWeight: FontWeight.bold),
@@ -532,16 +581,19 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                   itemBuilder: (context, idx) {
                     final cat = _categories[idx];
                     final selected = _selectedCategory == cat;
+                    final (_, catColor) = cat == 'All'
+                        ? (Icons.bolt_rounded, p.accent)
+                        : _categoryVisuals(cat);
                     return ChoiceChip(
                       label: Text(cat),
                       selected: selected,
-                      selectedColor: p.accent.withValues(alpha: 0.22),
+                      selectedColor: catColor.withValues(alpha: 0.22),
                       backgroundColor: p.surface,
                       side: BorderSide(
-                        color: selected ? p.accent : p.border,
+                        color: selected ? catColor : p.border,
                       ),
                       labelStyle: TextStyle(
-                        color: selected ? p.accent : p.textSecondary,
+                        color: selected ? catColor : p.textSecondary,
                         fontWeight: FontWeight.bold,
                         fontSize: 12,
                       ),
@@ -585,8 +637,15 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.cloud_off_outlined, color: p.accent, size: 42),
-              const SizedBox(height: 10),
+              const EleesaColoredIcon(
+                Icons.cloud_off_rounded,
+                color: EleesaIconColors.coral,
+                secondaryColor: EleesaIconColors.amber,
+                size: 56,
+                iconSize: 28,
+                borderRadius: 16,
+              ),
+              const SizedBox(height: 12),
               Text(
                 _error!,
                 textAlign: TextAlign.center,
@@ -599,7 +658,7 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                   foregroundColor: const Color(0xFF061018),
                 ),
                 onPressed: _loadNotices,
-                icon: const Icon(Icons.refresh),
+                icon: const Icon(Icons.refresh_rounded),
                 label: const Text('Retry Connection'),
               ),
             ],
@@ -610,9 +669,22 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
 
     if (items.isEmpty) {
       return Center(
-        child: Text(
-          'No notices found in this category.',
-          style: TextStyle(color: p.textSecondary, fontSize: 14),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            EleesaColoredIcon(
+              Icons.campaign_rounded,
+              color: p.accent,
+              secondaryColor: EleesaIconColors.violet,
+              size: 52,
+              iconSize: 26,
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'No notices found in this category.',
+              style: TextStyle(color: p.textSecondary, fontSize: 14),
+            ),
+          ],
         ),
       );
     }
@@ -626,8 +698,7 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
         itemBuilder: (context, idx) {
           final notice = items[idx];
           final busy = _rsvpBusyIds.contains(notice.id);
-          final isUrgent = notice.category.toLowerCase().contains('urgent');
-          final badgeColor = isUrgent ? const Color(0xFFFFB703) : p.accent;
+          final (catIcon, badgeColor) = _categoryVisuals(notice.category);
 
           return Padding(
             padding: const EdgeInsets.only(bottom: 12),
@@ -651,6 +722,14 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                     children: [
                       Row(
                         children: [
+                          EleesaColoredIcon(
+                            catIcon,
+                            color: badgeColor,
+                            size: 34,
+                            iconSize: 17,
+                            borderRadius: 10,
+                          ),
+                          const SizedBox(width: 8),
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 9,
@@ -675,16 +754,16 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                               notice.eventDate!.trim().isNotEmpty)
                             Row(
                               children: [
-                                Icon(
-                                  Icons.event_available_outlined,
+                                const Icon(
+                                  Icons.event_available_rounded,
                                   size: 14,
-                                  color: p.accent,
+                                  color: EleesaIconColors.amber,
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
                                   notice.eventDate!,
-                                  style: TextStyle(
-                                    color: p.accent,
+                                  style: const TextStyle(
+                                    color: EleesaIconColors.amber,
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w700,
                                   ),
@@ -752,8 +831,8 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                                 children: [
                                   Icon(
                                     notice.isAttending
-                                        ? Icons.check_circle
-                                        : Icons.how_to_reg_outlined,
+                                        ? Icons.check_circle_rounded
+                                        : Icons.how_to_reg_rounded,
                                     size: 15,
                                     color: notice.isAttending
                                         ? const Color(0xFF061018)

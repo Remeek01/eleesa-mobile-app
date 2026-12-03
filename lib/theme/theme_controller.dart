@@ -1,6 +1,90 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
+class EleesaIconColors {
+  static const Color cyan = Color(0xFF00E5FF);
+  static const Color blue = Color(0xFF38BDF8);
+  static const Color emerald = Color(0xFF10B981);
+  static const Color amber = Color(0xFFF59E0B);
+  static const Color violet = Color(0xFF8B5CF6);
+  static const Color coral = Color(0xFFF43F5E);
+  static const Color orange = Color(0xFFFB923C);
+  static const Color teal = Color(0xFF14B8A6);
+}
+
+class EleesaColoredIcon extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final Color? secondaryColor;
+  final double size;
+  final double iconSize;
+  final double borderRadius;
+
+  const EleesaColoredIcon(
+    this.icon, {
+    super.key,
+    required this.color,
+    this.secondaryColor,
+    this.size = 38,
+    this.iconSize = 19,
+    this.borderRadius = 11,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final endColor = secondaryColor ??
+        HSLColor.fromColor(color)
+            .withHue((HSLColor.fromColor(color).hue + 24) % 360)
+            .toColor();
+
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            color.withValues(alpha: 0.26),
+            endColor.withValues(alpha: 0.14),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(borderRadius),
+        border: Border.all(
+          color: color.withValues(alpha: 0.50),
+          width: 1.1,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: color.withValues(alpha: 0.16),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Center(
+        child: ShaderMask(
+          shaderCallback: (bounds) => LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Colors.white.withValues(alpha: 0.95),
+              color,
+              endColor,
+            ],
+            stops: const [0.0, 0.45, 1.0],
+          ).createShader(bounds),
+          child: Icon(
+            icon,
+            color: Colors.white,
+            size: iconSize,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class EleesaPalette {
   final bool isDark;
   final Color canvas;
@@ -54,11 +138,57 @@ class EleesaThemeController extends ChangeNotifier {
   bool _publicInDirectory = true;
   bool _notifyNotices = true;
   bool _notifyTimetable = true;
+  double _fontScale = 1.0;
+  String _fontType = 'sans'; // 'sans' | 'mono' | 'serif' | 'display'
 
   bool get isDark => _isDark;
   bool get publicInDirectory => _publicInDirectory;
   bool get notifyNotices => _notifyNotices;
   bool get notifyTimetable => _notifyTimetable;
+  double get fontScale => _fontScale;
+  String get fontType => _fontType;
+
+  String? get fontFamily {
+    switch (_fontType) {
+      case 'mono':
+        return 'Courier New';
+      case 'serif':
+        return 'Georgia';
+      case 'display':
+        return 'Trebuchet MS';
+      default:
+        return null;
+    }
+  }
+
+  List<String>? get fontFamilyFallback {
+    switch (_fontType) {
+      case 'mono':
+        return const [
+          'Consolas',
+          'JetBrains Mono',
+          'Menlo',
+          'Monaco',
+          'monospace',
+        ];
+      case 'serif':
+        return const [
+          'Times New Roman',
+          'Palatino',
+          'Noto Serif',
+          'serif',
+        ];
+      case 'display':
+        return const [
+          'Verdana',
+          'Avenir Next',
+          'sans-serif-medium',
+          'sans-serif',
+        ];
+      default:
+        return null;
+    }
+  }
 
   void toggleTheme() {
     _isDark = !_isDark;
@@ -68,6 +198,18 @@ class EleesaThemeController extends ChangeNotifier {
   void setDarkMode(bool value) {
     if (_isDark == value) return;
     _isDark = value;
+    notifyListeners();
+  }
+
+  void setFontScale(double scale) {
+    if (_fontScale == scale) return;
+    _fontScale = scale;
+    notifyListeners();
+  }
+
+  void setFontType(String type) {
+    if (_fontType == type) return;
+    _fontType = type;
     notifyListeners();
   }
 
@@ -88,12 +230,12 @@ class EleesaThemeController extends ChangeNotifier {
 
   Color accentForRole(String roleKey) {
     if (roleKey == 'hod_admin' || roleKey == 'hodAdmin') {
-      return const Color(0xFF10B981); // Grid Emerald
+      return const Color(0xFF10B981);
     }
     if (roleKey == 'lecturer') {
-      return const Color(0xFFF59E0B); // 3-Phase Amber
+      return const Color(0xFFF59E0B);
     }
-    return _isDark ? const Color(0xFF00E5FF) : const Color(0xFF0284C7); // Electric Cyan
+    return _isDark ? const Color(0xFF00E5FF) : const Color(0xFF0284C7);
   }
 
   EleesaPalette paletteForRole(String roleKey) {
@@ -105,9 +247,23 @@ class EleesaThemeController extends ChangeNotifier {
 
   ThemeData buildThemeData() {
     final p = _isDark ? EleesaPalette.obsidian() : EleesaPalette.daylight();
+    final baseTextTheme = _isDark
+        ? ThemeData.dark().textTheme
+        : ThemeData.light().textTheme;
+    final themedText = baseTextTheme.apply(
+      fontFamily: fontFamily,
+      fontFamilyFallback: fontFamilyFallback,
+      bodyColor: p.textPrimary,
+      displayColor: p.textPrimary,
+    );
+
     return ThemeData(
       brightness: _isDark ? Brightness.dark : Brightness.light,
       scaffoldBackgroundColor: p.canvas,
+      fontFamily: fontFamily,
+      fontFamilyFallback: fontFamilyFallback,
+      textTheme: themedText,
+      primaryTextTheme: themedText,
       colorScheme: ColorScheme(
         brightness: _isDark ? Brightness.dark : Brightness.light,
         primary: p.accent,
@@ -141,7 +297,6 @@ class EleesaThemeController extends ChangeNotifier {
 
 final EleesaThemeController eleesaTheme = EleesaThemeController();
 
-/// Custom ELEESA Crest Emblem (Item #16 & #12)
 class EleesaCrestLogo extends StatelessWidget {
   final double size;
   final Color accent;
@@ -188,7 +343,6 @@ class _EleesaCrestPainter extends CustomPainter {
       ..strokeWidth = size.width * 0.03;
     canvas.drawCircle(center, radius * 0.70, innerRing);
 
-    // High-voltage lightning bolt core
     final bolt = Path()
       ..moveTo(center.dx + radius * 0.08, center.dy - radius * 0.46)
       ..lineTo(center.dx - radius * 0.24, center.dy + radius * 0.05)
@@ -212,7 +366,6 @@ class _EleesaCrestPainter extends CustomPainter {
       oldDelegate.accent != accent;
 }
 
-/// Live Animated AC Waveform & Current Pulse Strip (Item #12)
 class AnimatedCircuitStrip extends StatefulWidget {
   final Color accent;
   final double height;
@@ -301,7 +454,6 @@ class _WaveStripPainter extends CustomPainter {
     }
     canvas.drawPath(path, wavePaint);
 
-    // Travelling electron pulse dot
     final pulseX = ((phase / (2 * math.pi)) % 1.0) * size.width;
     final pulseEnv = math.sin((pulseX / size.width) * math.pi);
     final pulseY = midY +

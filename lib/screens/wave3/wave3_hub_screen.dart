@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -48,7 +49,12 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
 
   bool get _isStaffOrAdmin {
     final r = widget.userRole.toLowerCase();
-    return r == 'lecturer' || r == 'hod' || r == 'admin' || r == 'executive';
+    return r == 'lecturer' ||
+        r == 'hod' ||
+        r == 'hod_admin' ||
+        r == 'hodadmin' ||
+        r == 'admin' ||
+        r == 'executive';
   }
 
   @override
@@ -59,6 +65,9 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
       vsync: this,
       initialIndex: widget.initialTabIndex.clamp(0, 3),
     );
+    _tabController.addListener(() {
+      if (mounted) setState(() {});
+    });
     _loadAllWave3();
   }
 
@@ -154,13 +163,12 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
     return 'bin';
   }
 
-  Future<void> _handleResourceAction(
+  Future<void> _handleFileOrLinkAction(
     EleesaPalette p,
     Color accent,
-    JsonMap item,
+    String rawTitle,
+    String fileUrl,
   ) async {
-    final fileUrl = '${item['file_url'] ?? ''}'.trim();
-    final rawTitle = '${item['title'] ?? 'eleesa_resource'}'.trim();
     final safeBase = rawTitle
         .replaceAll(RegExp(r'[^a-zA-Z0-9_\- ]'), '')
         .trim()
@@ -206,11 +214,13 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
                 onPressed: () async {
                   Navigator.pop(ctx);
                   final ext = _extFromDataUri(fileUrl);
-                 await FilePicker.saveFile(
+                  final savedUri = await FilePicker.saveFile(
                     fileName: '${safeBase.isEmpty ? 'resource' : safeBase}.$ext',
                     bytes: bytes,
                   );
-                  _showSnack('Saved image to device.');
+                  if (savedUri != null) {
+                    _showSnack('Saved image to device.');
+                  }
                 },
                 icon: const Icon(Icons.download_rounded, size: 17),
                 label: const Text('Save'),
@@ -233,7 +243,7 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
           bytes: bytes,
         );
         if (savedUri != null) {
-          _showSnack('Saved $rawTitle.$ext to your phone.');
+          _showSnack('Saved $rawTitle.$ext to your device.');
         }
       } catch (e) {
         _showSnack('Could not save file: $e', isError: true);
@@ -243,8 +253,66 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
 
     if (fileUrl.isNotEmpty) {
       await Clipboard.setData(ClipboardData(text: fileUrl));
-      _showSnack('Copied resource link to clipboard.');
+      _showSnack('Copied link to clipboard.');
     }
+  }
+
+  Widget? _buildFab(
+    EleesaPalette p,
+    Color accent,
+    Color emerald,
+    Color violet,
+    Color amber,
+  ) {
+    final tab = _tabController.index;
+    if (tab == 3 && !_isStaffOrAdmin) {
+      return null;
+    }
+
+    String label = 'Submit Entry';
+    IconData icon = Icons.add_rounded;
+    Color bg = accent;
+
+    if (tab == 0) {
+      label = 'Upload Resource';
+      icon = Icons.upload_file_rounded;
+      bg = accent;
+    } else if (tab == 1) {
+      label = 'Book Lab Bench';
+      icon = Icons.biotech_rounded;
+      bg = emerald;
+    } else if (tab == 2) {
+      label = _isStaffOrAdmin ? 'Upload Past Project' : 'Upload Project';
+      icon = Icons.memory_rounded;
+      bg = violet;
+    } else if (tab == 3) {
+      label = 'Post Internship';
+      icon = Icons.engineering_rounded;
+      bg = amber;
+    }
+
+    return FloatingActionButton.extended(
+      backgroundColor: bg,
+      foregroundColor: p.isDark ? const Color(0xFF061018) : Colors.white,
+      icon: Icon(icon),
+      label: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+      onPressed: () {
+        switch (tab) {
+          case 0:
+            _openResourceDialog(p, accent, emerald);
+            break;
+          case 1:
+            _openLabBookingDialog(p, emerald);
+            break;
+          case 2:
+            _openProjectDialog(p, violet);
+            break;
+          case 3:
+            _openPostInternshipDialog(p, amber, emerald);
+            break;
+        }
+      },
+    );
   }
 
   @override
@@ -279,10 +347,19 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
               ),
             ),
             actions: [
-              IconButton(
-                icon: Icon(Icons.refresh_rounded, color: accent),
-                tooltip: 'Sync Wave 3 Grid',
-                onPressed: _loadAllWave3,
+              Padding(
+                padding: const EdgeInsets.only(right: 10),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: _loadAllWave3,
+                  child: EleesaColoredIcon(
+                    Icons.refresh_rounded,
+                    color: accent,
+                    secondaryColor: emerald,
+                    size: 34,
+                    iconSize: 17,
+                  ),
+                ),
               ),
             ],
             bottom: TabBar(
@@ -310,30 +387,7 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
               ],
             ),
           ),
-          floatingActionButton: FloatingActionButton.extended(
-            backgroundColor: accent,
-            foregroundColor:
-                p.isDark ? const Color(0xFF061018) : Colors.white,
-            icon: const Icon(Icons.add_rounded),
-            label: const Text('Submit Entry',
-                style: TextStyle(fontWeight: FontWeight.w700)),
-            onPressed: () {
-              switch (_tabController.index) {
-                case 0:
-                  _openResourceDialog(p, accent, emerald);
-                  break;
-                case 1:
-                  _openLabBookingDialog(p, emerald);
-                  break;
-                case 2:
-                  _openProjectDialog(p, violet);
-                  break;
-                case 3:
-                  _openAttachmentDialog(p, amber);
-                  break;
-              }
-            },
-          ),
+          floatingActionButton: _buildFab(p, accent, emerald, violet, amber),
           body: _loading
               ? Center(child: CircularProgressIndicator(color: accent))
               : _error != null
@@ -343,8 +397,12 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            _iconBadge(Icons.wifi_off_rounded, coral,
-                                size: 52, iconSize: 28),
+                            EleesaColoredIcon(
+                              Icons.wifi_off_rounded,
+                              color: coral,
+                              size: 52,
+                              iconSize: 28,
+                            ),
                             const SizedBox(height: 12),
                             Text(
                               _error!,
@@ -381,6 +439,7 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
     );
   }
 
+  // ==================== 1. LIBRARY TAB ====================
   Widget _buildResourcesTab(
     EleesaPalette p,
     Color accent,
@@ -392,7 +451,7 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
         : _resources.where((r) => '${r['level']}' == _selectedLevel).toList();
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 90),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 96),
       children: [
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -430,12 +489,10 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
           )
         else
           ...filtered.map((item) {
-            final isPending =
-                '${item['status']}'.toLowerCase() == 'pending';
+            final isPending = '${item['status']}'.toLowerCase() == 'pending';
             final fileUrl = '${item['file_url'] ?? ''}'.trim();
             final isDeviceImage = fileUrl.startsWith('data:image/');
-            final isDeviceDoc =
-                fileUrl.startsWith('data:') && !isDeviceImage;
+            final isDeviceDoc = fileUrl.startsWith('data:') && !isDeviceImage;
 
             return _themeCard(
               p: p,
@@ -444,13 +501,15 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
                 children: [
                   Row(
                     children: [
-                      _iconBadge(
+                      EleesaColoredIcon(
                         isDeviceImage
                             ? Icons.image_rounded
                             : (isDeviceDoc
                                 ? Icons.picture_as_pdf_rounded
                                 : Icons.menu_book_rounded),
-                        accent,
+                        color: isDeviceDoc
+                            ? EleesaIconColors.coral
+                            : (isDeviceImage ? EleesaIconColors.violet : accent),
                         size: 36,
                         iconSize: 19,
                       ),
@@ -502,8 +561,12 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
                             shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(10)),
                           ),
-                          onPressed: () =>
-                              _handleResourceAction(p, accent, item),
+                          onPressed: () => _handleFileOrLinkAction(
+                            p,
+                            accent,
+                            '${item['title'] ?? 'eleesa_resource'}',
+                            fileUrl,
+                          ),
                           icon: Icon(
                             isDeviceImage
                                 ? Icons.visibility_rounded
@@ -545,11 +608,16 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
 
   Future<void> _approveResource(dynamic id) async {
     try {
-      await http.patch(
+      final res = await http.patch(
         Uri.parse('$_baseUrl/api/wave3/resources/$id/status'),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({'status': 'approved'}),
       );
+      if (res.statusCode >= 400) {
+        _showSnack('Server rejected approval (${res.statusCode}).',
+            isError: true);
+        return;
+      }
       _showSnack('Resource approved and published.');
       _loadAllWave3();
     } catch (e) {
@@ -557,6 +625,7 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
     }
   }
 
+  // ==================== 2. 5 LABS TAB ====================
   Widget _buildLabsTab(
     EleesaPalette p,
     Color accent,
@@ -573,7 +642,7 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
         : _equipment.where((e) => '${e['lab_name']}' == _selectedLab).toList();
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 90),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 96),
       children: [
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -622,8 +691,12 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _iconBadge(Icons.biotech_rounded, statusColor,
-                    size: 42, iconSize: 22),
+                EleesaColoredIcon(
+                  Icons.biotech_rounded,
+                  color: statusColor,
+                  size: 42,
+                  iconSize: 22,
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -641,7 +714,10 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
                               ),
                             ),
                           ),
-                          _badge('$status • Qty ${eq['quantity']}', statusColor),
+                          _badge(
+                            '$status \u2022 Qty ${eq['quantity']}',
+                            statusColor,
+                          ),
                         ],
                       ),
                       const SizedBox(height: 5),
@@ -683,7 +759,7 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
             color: emerald,
             title: 'No Bench Bookings Yet',
             message:
-                'No lab bookings queued yet. Tap Submit Entry to reserve a bench.',
+                'No lab bookings queued yet. Tap Book Lab Bench to reserve a bench.',
           )
         else
           ..._bookings.map((bk) {
@@ -698,8 +774,12 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
                 children: [
                   Row(
                     children: [
-                      _iconBadge(Icons.event_note_rounded, stColor,
-                          size: 36, iconSize: 19),
+                      EleesaColoredIcon(
+                        Icons.event_note_rounded,
+                        color: stColor,
+                        size: 36,
+                        iconSize: 19,
+                      ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
@@ -715,12 +795,12 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Equipment: ${bk['equipment_name']} • ${bk['booking_date']} (${bk['time_slot']})',
+                    'Equipment: ${bk['equipment_name']} \u2022 ${bk['booking_date']} (${bk['time_slot']})',
                     style: TextStyle(color: p.textSecondary, fontSize: 12.5),
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'By ${bk['student_name']} • ${bk['purpose']}',
+                    'By ${bk['student_name']} \u2022 ${bk['purpose']}',
                     style: TextStyle(color: p.textSecondary, fontSize: 12),
                   ),
                   if (st == 'Pending' && _isStaffOrAdmin) ...[
@@ -761,11 +841,16 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
 
   Future<void> _updateBooking(dynamic id, String status) async {
     try {
-      await http.patch(
+      final res = await http.patch(
         Uri.parse('$_baseUrl/api/wave3/labs/bookings/$id'),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({'status': status, 'reviewed_by': widget.userName}),
       );
+      if (res.statusCode >= 400) {
+        _showSnack('Booking update failed (${res.statusCode}).',
+            isError: true);
+        return;
+      }
       _showSnack('Lab booking marked $status.');
       _loadAllWave3();
     } catch (e) {
@@ -773,6 +858,7 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
     }
   }
 
+  // ==================== 3. PROJECTS TAB (WITH PDF / REPORT UPLOAD & DOWNLOAD) ====================
   Widget _buildProjectsTab(
     EleesaPalette p,
     Color accent,
@@ -780,7 +866,7 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
     Color violet,
   ) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 90),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 96),
       children: _projects.isEmpty
           ? [
               _emptyCard(
@@ -788,10 +874,13 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
                 icon: Icons.memory_rounded,
                 color: violet,
                 title: 'No Capstone Projects Yet',
-                message: 'No research or capstone projects published yet.',
+                message: 'Tap the button below to upload or propose a project.',
               )
             ]
           : _projects.map((pr) {
+              final fileUrl = '${pr['file_url'] ?? ''}'.trim();
+              final isDeviceDoc = fileUrl.startsWith('data:');
+
               return _themeCard(
                 p: p,
                 child: Column(
@@ -799,14 +888,19 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
                   children: [
                     Row(
                       children: [
-                        _iconBadge(Icons.memory_rounded, violet,
-                            size: 36, iconSize: 19),
+                        EleesaColoredIcon(
+                          Icons.memory_rounded,
+                          color: violet,
+                          secondaryColor: EleesaIconColors.cyan,
+                          size: 36,
+                          iconSize: 19,
+                        ),
                         const SizedBox(width: 10),
                         _badge('${pr['category']}', violet),
                         const SizedBox(width: 6),
-                        _badge('${pr['academic_year']}', accent),
+                        _badge('${pr['academic_year'] ?? '2025/2026'}', accent),
                         const Spacer(),
-                        _badge('${pr['status']}', emerald),
+                        _badge('${pr['status'] ?? 'Published'}', emerald),
                       ],
                     ),
                     const SizedBox(height: 10),
@@ -824,13 +918,52 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
                       style: TextStyle(color: p.textSecondary, fontSize: 13),
                     ),
                     const SizedBox(height: 10),
-                    Text(
-                      'Team: ${pr['student_names']}  •  Supervisor: ${pr['supervisor_name']}',
-                      style: TextStyle(
-                        color: violet,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Team: ${pr['student_names']}  \u2022  Supervisor: ${pr['supervisor_name']}',
+                            style: TextStyle(
+                              color: violet,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        if (fileUrl.isNotEmpty)
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              side: BorderSide(color: violet),
+                              foregroundColor: violet,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            onPressed: () => _handleFileOrLinkAction(
+                              p,
+                              violet,
+                              '${pr['title'] ?? 'eleesa_project'}',
+                              fileUrl,
+                            ),
+                            icon: Icon(
+                              isDeviceDoc
+                                  ? Icons.download_rounded
+                                  : Icons.link_rounded,
+                              size: 15,
+                            ),
+                            label: Text(
+                              isDeviceDoc ? 'Save PDF' : 'Open Link',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ],
                 ),
@@ -839,6 +972,7 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
     );
   }
 
+  // ==================== 4. INTERNSHIPS TAB ====================
   Widget _buildAttachmentsTab(
     EleesaPalette p,
     Color accent,
@@ -846,71 +980,544 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
     Color amber,
   ) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 90),
-      children: _attachments.isEmpty
-          ? [
-              _emptyCard(
-                p: p,
-                icon: Icons.engineering_rounded,
-                color: amber,
-                title: 'No Attachments Listed',
-                message: 'No industrial attachment placements listed yet.',
-              )
-            ]
-          : _attachments.map((at) {
-              final hasStudent =
-                  '${at['student_name'] ?? ''}'.trim().isNotEmpty;
-              final badgeColor = hasStudent ? emerald : amber;
-              return _themeCard(
-                p: p,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        _iconBadge(Icons.apartment_rounded, badgeColor,
-                            size: 38, iconSize: 20),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            '${at['company_name']}',
-                            style: TextStyle(
-                              color: p.textPrimary,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                            ),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 96),
+      children: [
+        Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: (_isStaffOrAdmin ? amber : emerald).withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: (_isStaffOrAdmin ? amber : emerald).withValues(alpha: 0.45),
+            ),
+          ),
+          child: Row(
+            children: [
+              EleesaColoredIcon(
+                _isStaffOrAdmin
+                    ? Icons.upload_file_rounded
+                    : Icons.work_history_rounded,
+                color: _isStaffOrAdmin ? amber : emerald,
+                size: 36,
+                iconSize: 18,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  _isStaffOrAdmin
+                      ? 'Faculty / HoD Mode: Tap "Post Internship" below to upload placement links, forms, or PDFs for students.'
+                      : 'Student Internship Portal: Review approved industry placements below and tap "Review & Apply".',
+                  style: TextStyle(
+                    color: p.textPrimary,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (_attachments.isEmpty)
+          _emptyCard(
+            p: p,
+            icon: Icons.engineering_rounded,
+            color: amber,
+            title: 'No Internship Placements Listed',
+            message: _isStaffOrAdmin
+                ? 'Tap "Post Internship" below to publish an attachment slot.'
+                : 'No open industrial attachment placements posted by faculty yet.',
+          )
+        else
+          ..._attachments.map((at) {
+            final assignedStudent = '${at['student_name'] ?? ''}'.trim();
+            final hasStudent = assignedStudent.isNotEmpty;
+            final formUrl =
+                '${at['file_url'] ?? at['application_url'] ?? ''}'.trim();
+            final isDeviceDoc = formUrl.startsWith('data:');
+            final badgeColor = hasStudent ? emerald : amber;
+
+            return _themeCard(
+              p: p,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      EleesaColoredIcon(
+                        Icons.apartment_rounded,
+                        color: badgeColor,
+                        secondaryColor: EleesaIconColors.cyan,
+                        size: 38,
+                        iconSize: 20,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          '${at['company_name']}',
+                          style: TextStyle(
+                            color: p.textPrimary,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                        _badge('${at['status']}', badgeColor),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '${at['role_title']} • ${at['sector']} • ${at['location']} (${at['duration']})',
-                      style: TextStyle(
-                        color: accent,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
                       ),
-                    ),
-                    if ('${at['logbook_summary']}'.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        '${at['logbook_summary']}',
-                        style: TextStyle(color: p.textSecondary, fontSize: 13),
+                      _badge(
+                        hasStudent ? 'ASSIGNED' : '${at['status'] ?? 'OPEN'}',
+                        badgeColor,
                       ),
                     ],
-                    const SizedBox(height: 8),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${at['role_title']} \u2022 ${at['sector'] ?? 'Power & Engineering'} \u2022 ${at['location']} (${at['duration'] ?? '8–12 Weeks'})',
+                    style: TextStyle(
+                      color: accent,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if ('${at['logbook_summary'] ?? ''}'.isNotEmpty) ...[
+                    const SizedBox(height: 6),
                     Text(
-                      hasStudent
-                          ? 'Assigned Student: ${at['student_name']} (Level ${at['level']})'
-                          : 'Supervisor Contact: ${at['supervisor_contact']}',
-                      style: TextStyle(color: p.textSecondary, fontSize: 12),
+                      '${at['logbook_summary']}',
+                      style: TextStyle(color: p.textSecondary, fontSize: 13),
                     ),
                   ],
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          hasStudent
+                              ? 'Assigned: $assignedStudent (Lvl ${at['level']})'
+                              : 'Contact: ${at['supervisor_contact'] ?? 'EEE Attachment Office'}',
+                          style:
+                              TextStyle(color: p.textSecondary, fontSize: 12),
+                        ),
+                      ),
+                      if (formUrl.isNotEmpty) ...[
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(color: accent),
+                            foregroundColor: accent,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 6),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10)),
+                          ),
+                          onPressed: () => _handleFileOrLinkAction(
+                            p,
+                            accent,
+                            '${at['company_name']}_internship',
+                            formUrl,
+                          ),
+                          icon: Icon(
+                            isDeviceDoc
+                                ? Icons.download_rounded
+                                : Icons.link_rounded,
+                            size: 15,
+                          ),
+                          label: Text(
+                            isDeviceDoc ? 'Form PDF' : 'Portal Link',
+                            style: const TextStyle(
+                                fontSize: 12, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      if (!_isStaffOrAdmin)
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: emerald,
+                            foregroundColor: const Color(0xFF061018),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 7),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10)),
+                          ),
+                          onPressed: () =>
+                              _openReviewAndApplyDialog(p, emerald, accent, at),
+                          icon: const Icon(Icons.rate_review_rounded, size: 15),
+                          label: const Text(
+                            'Review & Apply',
+                            style: TextStyle(
+                                fontSize: 12, fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          }),
+      ],
+    );
+  }
+
+  void _openReviewAndApplyDialog(
+    EleesaPalette p,
+    Color emerald,
+    Color accent,
+    JsonMap slot,
+  ) {
+    final phoneCtrl = TextEditingController();
+    final noteCtrl = TextEditingController();
+    bool submitting = false;
+    final formUrl =
+        '${slot['file_url'] ?? slot['application_url'] ?? ''}'.trim();
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: p.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: p.border),
+          ),
+          title: Row(
+            children: [
+              EleesaColoredIcon(
+                Icons.engineering_rounded,
+                color: emerald,
+                size: 36,
+                iconSize: 19,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Review & Apply: ${slot['company_name']}',
+                  style: TextStyle(
+                    color: p.textPrimary,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
-              );
-            }).toList(),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Role: ${slot['role_title'] ?? 'Electrical Engineering Intern'}',
+                  style: TextStyle(
+                    color: accent,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Location: ${slot['location']} \u2022 Duration: ${slot['duration'] ?? '8–12 Weeks'}',
+                  style: TextStyle(color: p.textSecondary, fontSize: 12.5),
+                ),
+                if ('${slot['logbook_summary'] ?? ''}'.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: p.canvas,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: p.border),
+                    ),
+                    child: Text(
+                      '${slot['logbook_summary']}',
+                      style: TextStyle(color: p.textPrimary, fontSize: 12.5),
+                    ),
+                  ),
+                ],
+                if (formUrl.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      side: BorderSide(color: accent),
+                      foregroundColor: accent,
+                    ),
+                    onPressed: () => _handleFileOrLinkAction(
+                      p,
+                      accent,
+                      '${slot['company_name']}_form',
+                      formUrl,
+                    ),
+                    icon: Icon(
+                      formUrl.startsWith('data:')
+                          ? Icons.download_rounded
+                          : Icons.open_in_new_rounded,
+                      size: 16,
+                    ),
+                    label: Text(
+                      formUrl.startsWith('data:')
+                          ? 'Download Official Attachment Form'
+                          : 'Copy External Application Link',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
+                _inputField(p, phoneCtrl, 'Your Phone / WhatsApp Number'),
+                _inputField(
+                  p,
+                  noteCtrl,
+                  'Interest Note / Preferred Unit (e.g. Protection & Substation)',
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: submitting ? null : () => Navigator.pop(ctx),
+              child: Text('Close', style: TextStyle(color: p.textSecondary)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: emerald,
+                foregroundColor: const Color(0xFF061018),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
+              ),
+              onPressed: submitting
+                  ? null
+                  : () async {
+                      setDialogState(() => submitting = true);
+                      try {
+                        final res = await http.post(
+                          Uri.parse('$_baseUrl/api/wave3/attachments/apply'),
+                          headers: {'Content-Type': 'application/json'},
+                          body: jsonEncode({
+                            'attachment_id':
+                                slot['attachment_id'] ?? slot['id'],
+                            'company_name': slot['company_name'],
+                            'role_title': slot['role_title'],
+                            'student_name': widget.userName,
+                            'student_email': widget.userEmail,
+                            'level': widget.userLevel,
+                            'phone': phoneCtrl.text.trim(),
+                            'note': noteCtrl.text.trim(),
+                          }),
+                        );
+                        if (res.statusCode >= 400) {
+                          throw Exception('Server returned ${res.statusCode}');
+                        }
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        _showSnack(
+                          'Application submitted for ${slot['company_name']}!',
+                        );
+                        _loadAllWave3();
+                      } catch (e) {
+                        if (ctx.mounted) {
+                          setDialogState(() => submitting = false);
+                        }
+                        _showSnack('Application failed: $e', isError: true);
+                      }
+                    },
+              child: Text(
+                submitting ? 'Submitting...' : 'Submit Application',
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openPostInternshipDialog(
+    EleesaPalette p,
+    Color amber,
+    Color emerald,
+  ) {
+    final companyCtrl = TextEditingController();
+    final roleCtrl =
+        TextEditingController(text: 'Electrical Engineering Intern');
+    final sectorCtrl = TextEditingController(text: 'Power Generation & Grid');
+    final locationCtrl = TextEditingController(text: 'Takoradi / Tarkwa');
+    final durationCtrl = TextEditingController(text: '8–12 Weeks');
+    final contactCtrl = TextEditingController();
+    final linkCtrl = TextEditingController();
+    final summaryCtrl = TextEditingController();
+    String? pickedFileName;
+    String? pickedFileDataUri;
+    bool uploading = false;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: p.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: p.border),
+          ),
+          title: Row(
+            children: [
+              EleesaColoredIcon(
+                Icons.engineering_rounded,
+                color: amber,
+                secondaryColor: emerald,
+                size: 36,
+                iconSize: 20,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Post Internship Opportunity',
+                  style: TextStyle(
+                    color: p.textPrimary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: emerald.withValues(alpha: 0.14),
+                    foregroundColor: emerald,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(color: emerald.withValues(alpha: 0.5)),
+                    ),
+                  ),
+                  onPressed: uploading
+                      ? null
+                      : () async {
+                          try {
+                            final files = await FilePicker.pickFiles(
+                              type: FileType.custom,
+                              allowedExtensions: const [
+                                'pdf',
+                                'doc',
+                                'docx',
+                                'png',
+                                'jpg',
+                                'jpeg',
+                              ],
+                            );
+                            if (files.isEmpty) return;
+                            final file = files.first;
+                            final Uint8List bytes = await file.readAsBytes();
+                            if (bytes.isEmpty) return;
+                            if (bytes.lengthInBytes > 8 * 1024 * 1024) {
+                              _showSnack(
+                                'File exceeds 8 MB. Share a Drive/Portal link instead.',
+                                isError: true,
+                              );
+                              return;
+                            }
+                            final mime = _mimeForExtension(file.extension);
+                            setDialogState(() {
+                              pickedFileName = file.name;
+                              pickedFileDataUri =
+                                  'data:$mime;base64,${base64Encode(bytes)}';
+                              linkCtrl.clear();
+                            });
+                          } catch (e) {
+                            _showSnack('Could not pick file: $e',
+                                isError: true);
+                          }
+                        },
+                  icon: const Icon(Icons.attach_file_rounded, size: 18),
+                  label: Text(
+                    pickedFileName == null
+                        ? 'Attach Application Form / PDF (Optional)'
+                        : pickedFileName!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                _inputField(p, companyCtrl, 'Host Company (e.g. GRIDCo, ECG, VRA)'),
+                _inputField(p, roleCtrl, 'Role Title'),
+                _inputField(p, sectorCtrl, 'Engineering Sector'),
+                _inputField(p, locationCtrl, 'City / Substation Location'),
+                _inputField(p, durationCtrl, 'Duration (e.g. 8–12 Weeks)'),
+                _inputField(p, contactCtrl, 'Coordinator / HR Contact'),
+                if (pickedFileDataUri == null)
+                  _inputField(p, linkCtrl, 'Application Portal / Form URL'),
+                _inputField(
+                  p,
+                  summaryCtrl,
+                  'Eligibility, Required Level & Instructions',
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: uploading ? null : () => Navigator.pop(ctx),
+              child: Text('Cancel', style: TextStyle(color: p.textSecondary)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: amber,
+                foregroundColor: const Color(0xFF061018),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
+              ),
+              onPressed: uploading
+                  ? null
+                  : () async {
+                      if (companyCtrl.text.trim().isEmpty) return;
+                      setDialogState(() => uploading = true);
+                      final finalFormPayload =
+                          pickedFileDataUri ?? linkCtrl.text.trim();
+                      try {
+                        final res = await http.post(
+                          Uri.parse('$_baseUrl/api/wave3/attachments'),
+                          headers: {'Content-Type': 'application/json'},
+                          body: jsonEncode({
+                            'company_name': companyCtrl.text.trim(),
+                            'role_title': roleCtrl.text.trim(),
+                            'sector': sectorCtrl.text.trim(),
+                            'location': locationCtrl.text.trim(),
+                            'duration': durationCtrl.text.trim(),
+                            'supervisor_contact':
+                                contactCtrl.text.trim().isNotEmpty
+                                    ? contactCtrl.text.trim()
+                                    : widget.userName,
+                            'file_url': finalFormPayload,
+                            'logbook_summary': summaryCtrl.text.trim(),
+                            'student_name': '',
+                            'student_email': '',
+                            'level': 'ALL',
+                            'status': 'Open',
+                          }),
+                        );
+                        if (res.statusCode >= 400) {
+                          throw Exception('Server returned ${res.statusCode}');
+                        }
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        _showSnack(
+                            'Internship placement published to students!');
+                        _loadAllWave3();
+                      } catch (e) {
+                        if (ctx.mounted) {
+                          setDialogState(() => uploading = false);
+                        }
+                        _showSnack('Failed to post internship: $e',
+                            isError: true);
+                      }
+                    },
+              child: Text(
+                uploading ? 'Publishing...' : 'Publish Slot',
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -919,7 +1526,10 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
     final codeCtrl = TextEditingController(text: 'EL 351');
     final urlCtrl = TextEditingController();
     final descCtrl = TextEditingController();
-    String level = widget.userLevel.isNotEmpty ? widget.userLevel : '300';
+    const validLevels = ['100', '200', '300', '400'];
+    String level = validLevels.contains(widget.userLevel.trim())
+        ? widget.userLevel.trim()
+        : '300';
     String category = 'Lecture Notes';
     String? pickedFileName;
     String? pickedFileDataUri;
@@ -936,8 +1546,13 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
           ),
           title: Row(
             children: [
-              _iconBadge(Icons.upload_file_rounded, accent,
-                  size: 36, iconSize: 20),
+              EleesaColoredIcon(
+                Icons.upload_file_rounded,
+                color: accent,
+                secondaryColor: emerald,
+                size: 36,
+                iconSize: 20,
+              ),
               const SizedBox(width: 10),
               Text('Upload Study Resource',
                   style: TextStyle(
@@ -951,7 +1566,6 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Phone File Picker Button
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: emerald.withValues(alpha: 0.14),
@@ -966,50 +1580,55 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
                   onPressed: uploading
                       ? null
                       : () async {
-                         final files = await FilePicker.pickFiles(
-                         type: FileType.custom,
-                         allowedExtensions: const [
-                           'pdf',
-                           'doc',
-                           'docx',
-                           'ppt',
-                           'pptx',
-                           'png',
-                           'jpg',
-                           'jpeg',
-                         ],
-                       );
-                       if (files.isEmpty) return;
-                       final file = files.first;
-                       final Uint8List bytes = await file.readAsBytes();
-                       if (bytes.isEmpty) {
-                         _showSnack('Could not read selected file.',
-                             isError: true);
-                         return;
-                       }
-                          if (bytes.lengthInBytes > 8 * 1024 * 1024) {
-                            _showSnack(
-                                'File is larger than 8 MB. Please pick a smaller PDF or share a Drive link.',
-                                isError: true);
-                            return;
-                          }
-                          final mime = _mimeForExtension(file.extension);
-                          setDialogState(() {
-                            pickedFileName = file.name;
-                            pickedFileDataUri =
-                                'data:$mime;base64,${base64Encode(bytes)}';
-                            urlCtrl.clear();
-                            if (titleCtrl.text.trim().isEmpty) {
-                              titleCtrl.text = file.name
-                                  .replaceAll(RegExp(r'\.[^.]+$'), '')
-                                  .replaceAll('_', ' ');
+                          try {
+                            final files = await FilePicker.pickFiles(
+                              type: FileType.custom,
+                              allowedExtensions: const [
+                                'pdf',
+                                'doc',
+                                'docx',
+                                'ppt',
+                                'pptx',
+                                'png',
+                                'jpg',
+                                'jpeg',
+                              ],
+                            );
+                            if (files.isEmpty) return;
+                            final file = files.first;
+                            final Uint8List bytes = await file.readAsBytes();
+                            if (bytes.isEmpty) {
+                              _showSnack('Could not read selected file.',
+                                  isError: true);
+                              return;
                             }
-                          });
+                            if (bytes.lengthInBytes > 8 * 1024 * 1024) {
+                              _showSnack(
+                                  'File is larger than 8 MB. Please pick a smaller PDF or share a Drive link.',
+                                  isError: true);
+                              return;
+                            }
+                            final mime = _mimeForExtension(file.extension);
+                            setDialogState(() {
+                              pickedFileName = file.name;
+                              pickedFileDataUri =
+                                  'data:$mime;base64,${base64Encode(bytes)}';
+                              urlCtrl.clear();
+                              if (titleCtrl.text.trim().isEmpty) {
+                                titleCtrl.text = file.name
+                                    .replaceAll(RegExp(r'\.[^.]+$'), '')
+                                    .replaceAll('_', ' ');
+                              }
+                            });
+                          } catch (e) {
+                            _showSnack('Could not pick file: $e',
+                                isError: true);
+                          }
                         },
                   icon: const Icon(Icons.attach_file_rounded, size: 19),
                   label: Text(
                     pickedFileName == null
-                        ? 'Choose File from Phone (PDF, DOC, Image)'
+                        ? 'Choose File from Device (PDF, DOC, Image)'
                         : 'Change Selected File',
                     style: const TextStyle(
                         fontSize: 12.5, fontWeight: FontWeight.w700),
@@ -1018,8 +1637,8 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
                 if (pickedFileName != null) ...[
                   const SizedBox(height: 8),
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 8),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                     decoration: BoxDecoration(
                       color: emerald.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(10),
@@ -1063,7 +1682,7 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
                   style: TextStyle(
                       color: p.textPrimary, fontWeight: FontWeight.w600),
                   decoration: _dropdownDeco(p, 'Academic Level'),
-                  items: ['100', '200', '300', '400']
+                  items: validLevels
                       .map((l) =>
                           DropdownMenuItem(value: l, child: Text('Level $l')))
                       .toList(),
@@ -1076,7 +1695,7 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
                   style: TextStyle(
                       color: p.textPrimary, fontWeight: FontWeight.w600),
                   decoration: _dropdownDeco(p, 'Category'),
-                  items: [
+                  items: const [
                     'Lecture Notes',
                     'Past Questions',
                     'Lab Manual',
@@ -1113,7 +1732,7 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
                       final finalFilePayload =
                           pickedFileDataUri ?? urlCtrl.text.trim();
                       try {
-                        await http.post(
+                        final res = await http.post(
                           Uri.parse('$_baseUrl/api/wave3/resources'),
                           headers: {'Content-Type': 'application/json'},
                           body: jsonEncode({
@@ -1127,6 +1746,9 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
                             'uploader_role': widget.userRole,
                           }),
                         );
+                        if (res.statusCode >= 400) {
+                          throw Exception('Server returned ${res.statusCode}');
+                        }
                         if (ctx.mounted) Navigator.pop(ctx);
                         _showSnack(_isStaffOrAdmin
                             ? 'Resource published to library.'
@@ -1153,8 +1775,8 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
   void _openLabBookingDialog(EleesaPalette p, Color emerald) {
     String selectedLab = 'Power Systems & High Voltage Lab';
     final eqCtrl = TextEditingController();
-    final dateCtrl = TextEditingController(text: '2026-11-25');
-    final slotCtrl = TextEditingController(text: '02:00 PM – 04:00 PM');
+    final dateCtrl = TextEditingController(text: '2026-12-08');
+    final slotCtrl = TextEditingController(text: '02:00 PM \u2013 04:00 PM');
     final purposeCtrl = TextEditingController();
 
     showDialog(
@@ -1167,7 +1789,12 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
         ),
         title: Row(
           children: [
-            _iconBadge(Icons.biotech_rounded, emerald, size: 36, iconSize: 20),
+            EleesaColoredIcon(
+              Icons.biotech_rounded,
+              color: emerald,
+              size: 36,
+              iconSize: 20,
+            ),
             const SizedBox(width: 10),
             Text('Reserve Laboratory Bench',
                 style: TextStyle(
@@ -1222,21 +1849,28 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
             onPressed: () async {
               if (purposeCtrl.text.trim().isEmpty) return;
               Navigator.pop(ctx);
-              await http.post(
-                Uri.parse('$_baseUrl/api/wave3/labs/book'),
-                headers: {'Content-Type': 'application/json'},
-                body: jsonEncode({
-                  'lab_name': selectedLab,
-                  'equipment_name': eqCtrl.text.trim(),
-                  'student_name': widget.userName,
-                  'student_email': widget.userEmail,
-                  'booking_date': dateCtrl.text.trim(),
-                  'time_slot': slotCtrl.text.trim(),
-                  'purpose': purposeCtrl.text.trim(),
-                }),
-              );
-              _showSnack('Lab booking request sent to coordinator.');
-              _loadAllWave3();
+              try {
+                final res = await http.post(
+                  Uri.parse('$_baseUrl/api/wave3/labs/book'),
+                  headers: {'Content-Type': 'application/json'},
+                  body: jsonEncode({
+                    'lab_name': selectedLab,
+                    'equipment_name': eqCtrl.text.trim(),
+                    'student_name': widget.userName,
+                    'student_email': widget.userEmail,
+                    'booking_date': dateCtrl.text.trim(),
+                    'time_slot': slotCtrl.text.trim(),
+                    'purpose': purposeCtrl.text.trim(),
+                  }),
+                );
+                if (res.statusCode >= 400) {
+                  throw Exception('Server returned ${res.statusCode}');
+                }
+                _showSnack('Lab booking request sent to coordinator.');
+                _loadAllWave3();
+              } catch (e) {
+                _showSnack('Lab booking failed: $e', isError: true);
+              }
             },
             child: const Text('Request Slot',
                 style: TextStyle(fontWeight: FontWeight.w700)),
@@ -1248,171 +1882,217 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
 
   void _openProjectDialog(EleesaPalette p, Color violet) {
     final titleCtrl = TextEditingController();
+    final yearCtrl = TextEditingController(text: '2025/2026');
     final teamCtrl = TextEditingController(text: widget.userName);
     final supCtrl = TextEditingController(text: 'Prof. J. K. Gyimah');
+    final linkCtrl = TextEditingController();
     final absCtrl = TextEditingController();
     String category = 'Power & Smart Grid';
+    String? pickedFileName;
+    String? pickedFileDataUri;
+    bool uploading = false;
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: p.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: p.border),
-        ),
-        title: Row(
-          children: [
-            _iconBadge(Icons.memory_rounded, violet, size: 36, iconSize: 20),
-            const SizedBox(width: 10),
-            Text('Propose Final-Year Project',
-                style: TextStyle(
-                    color: p.textPrimary,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800)),
-          ],
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: p.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: p.border),
+          ),
+          title: Row(
             children: [
-              _inputField(p, titleCtrl, 'Project Title'),
-              const SizedBox(height: 10),
-              DropdownButtonFormField<String>(
-                initialValue: category,
-                dropdownColor: p.surface,
-                style: TextStyle(
-                    color: p.textPrimary, fontWeight: FontWeight.w600),
-                decoration: _dropdownDeco(p, 'Research Track'),
-                items: [
-                  'Power & Smart Grid',
-                  'Renewable Energy',
-                  'Industrial Automation',
-                  'Embedded & IoT',
-                  'Electrical Machines',
-                ]
-                    .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-                    .toList(),
-                onChanged: (v) => category = v ?? category,
+              EleesaColoredIcon(
+                Icons.memory_rounded,
+                color: violet,
+                size: 36,
+                iconSize: 20,
               ),
-              _inputField(p, teamCtrl, 'Student Team Members'),
-              _inputField(p, supCtrl, 'Proposed Supervisor'),
-              _inputField(p, absCtrl, 'Problem Statement & Abstract'),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text('Cancel', style: TextStyle(color: p.textSecondary)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: violet,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10)),
-            ),
-            onPressed: () async {
-              if (titleCtrl.text.trim().isEmpty || absCtrl.text.trim().isEmpty) {
-                return;
-              }
-              Navigator.pop(ctx);
-              await http.post(
-                Uri.parse('$_baseUrl/api/wave3/projects'),
-                headers: {'Content-Type': 'application/json'},
-                body: jsonEncode({
-                  'title': titleCtrl.text.trim(),
-                  'category': category,
-                  'student_names': teamCtrl.text.trim(),
-                  'supervisor_name': supCtrl.text.trim(),
-                  'abstract': absCtrl.text.trim(),
-                }),
-              );
-              _showSnack('Project topic submitted.');
-              _loadAllWave3();
-            },
-            child: const Text('Submit Topic',
-                style: TextStyle(fontWeight: FontWeight.w700)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _openAttachmentDialog(EleesaPalette p, Color amber) {
-    final companyCtrl = TextEditingController();
-    final locationCtrl = TextEditingController(text: 'Takoradi, Western Region');
-    final roleCtrl =
-        TextEditingController(text: 'Electrical Engineering Intern');
-    final summaryCtrl = TextEditingController();
-
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: p.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: p.border),
-        ),
-        title: Row(
-          children: [
-            _iconBadge(Icons.engineering_rounded, amber,
-                size: 36, iconSize: 20),
-            const SizedBox(width: 10),
-            Text('Log Industrial Attachment',
-                style: TextStyle(
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  _isStaffOrAdmin
+                      ? 'Upload Past Project Archive'
+                      : 'Upload / Propose Project',
+                  style: TextStyle(
                     color: p.textPrimary,
                     fontSize: 16,
-                    fontWeight: FontWeight.w800)),
-          ],
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _inputField(p, companyCtrl, 'Host Company / Substation'),
-              _inputField(p, locationCtrl, 'City / Region'),
-              _inputField(p, roleCtrl, 'Unit / Internship Role'),
-              _inputField(p, summaryCtrl, 'Weekly Scope / Logbook Notes'),
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
             ],
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text('Cancel', style: TextStyle(color: p.textSecondary)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: amber,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: violet.withValues(alpha: 0.14),
+                    foregroundColor: violet,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(color: violet.withValues(alpha: 0.5)),
+                    ),
+                  ),
+                  onPressed: uploading
+                      ? null
+                      : () async {
+                          try {
+                            final files = await FilePicker.pickFiles(
+                              type: FileType.custom,
+                              allowedExtensions: const [
+                                'pdf',
+                                'doc',
+                                'docx',
+                                'ppt',
+                                'pptx',
+                                'png',
+                                'jpg',
+                                'jpeg',
+                              ],
+                            );
+                            if (files.isEmpty) return;
+                            final file = files.first;
+                            final Uint8List bytes = await file.readAsBytes();
+                            if (bytes.isEmpty) return;
+                            if (bytes.lengthInBytes > 8 * 1024 * 1024) {
+                              _showSnack(
+                                'File exceeds 8 MB. Share a Drive/GitHub link instead.',
+                                isError: true,
+                              );
+                              return;
+                            }
+                            final mime = _mimeForExtension(file.extension);
+                            setDialogState(() {
+                              pickedFileName = file.name;
+                              pickedFileDataUri =
+                                  'data:$mime;base64,${base64Encode(bytes)}';
+                              linkCtrl.clear();
+                              if (titleCtrl.text.trim().isEmpty) {
+                                titleCtrl.text = file.name
+                                    .replaceAll(RegExp(r'\.[^.]+$'), '')
+                                    .replaceAll('_', ' ');
+                              }
+                            });
+                          } catch (e) {
+                            _showSnack('Could not pick file: $e',
+                                isError: true);
+                          }
+                        },
+                  icon: const Icon(Icons.upload_file_rounded, size: 18),
+                  label: Text(
+                    pickedFileName == null
+                        ? 'Attach Project PDF / Report / Diagram'
+                        : pickedFileName!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                _inputField(p, titleCtrl, 'Project Title'),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: category,
+                  dropdownColor: p.surface,
+                  style: TextStyle(
+                    color: p.textPrimary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  decoration: _dropdownDeco(p, 'Research Track'),
+                  items: const [
+                    'Power & Smart Grid',
+                    'Renewable Energy',
+                    'Industrial Automation',
+                    'Embedded & IoT',
+                    'Electrical Machines',
+                  ]
+                      .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                      .toList(),
+                  onChanged: (v) => category = v ?? category,
+                ),
+                _inputField(p, yearCtrl, 'Academic Year (e.g. 2025/2026)'),
+                _inputField(p, teamCtrl, 'Student Team Members'),
+                _inputField(p, supCtrl, 'Supervisor'),
+                if (pickedFileDataUri == null)
+                  _inputField(
+                      p, linkCtrl, 'Or paste GitHub / Drive Report URL'),
+                _inputField(p, absCtrl, 'Problem Statement & Abstract'),
+              ],
             ),
-            onPressed: () async {
-              if (companyCtrl.text.trim().isEmpty) return;
-              Navigator.pop(ctx);
-              await http.post(
-                Uri.parse('$_baseUrl/api/wave3/attachments'),
-                headers: {'Content-Type': 'application/json'},
-                body: jsonEncode({
-                  'company_name': companyCtrl.text.trim(),
-                  'location': locationCtrl.text.trim(),
-                  'student_name': widget.userName,
-                  'student_email': widget.userEmail,
-                  'level': widget.userLevel,
-                  'role_title': roleCtrl.text.trim(),
-                  'logbook_summary': summaryCtrl.text.trim(),
-                }),
-              );
-              _showSnack('Industrial attachment placement recorded.');
-              _loadAllWave3();
-            },
-            child: const Text('Save Placement',
-                style: TextStyle(fontWeight: FontWeight.w700)),
           ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: uploading ? null : () => Navigator.pop(ctx),
+              child: Text('Cancel', style: TextStyle(color: p.textSecondary)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: violet,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              onPressed: uploading
+                  ? null
+                  : () async {
+                      if (titleCtrl.text.trim().isEmpty ||
+                          absCtrl.text.trim().isEmpty) {
+                        _showSnack(
+                          'Enter a project title and abstract.',
+                          isError: true,
+                        );
+                        return;
+                      }
+                      setDialogState(() => uploading = true);
+                      try {
+                        final res = await http.post(
+                          Uri.parse('$_baseUrl/api/wave3/projects'),
+                          headers: {'Content-Type': 'application/json'},
+                          body: jsonEncode({
+                            'title': titleCtrl.text.trim(),
+                            'category': category,
+                            'academic_year': yearCtrl.text.trim(),
+                            'student_names': teamCtrl.text.trim(),
+                            'supervisor_name': supCtrl.text.trim(),
+                            'abstract': absCtrl.text.trim(),
+                            'file_url':
+                                pickedFileDataUri ?? linkCtrl.text.trim(),
+                            'status': _isStaffOrAdmin ? 'Published' : 'Proposed',
+                          }),
+                        );
+                        if (res.statusCode >= 400) {
+                          throw Exception('Server returned ${res.statusCode}');
+                        }
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        _showSnack('Project uploaded to ELEESA Archive!');
+                        _loadAllWave3();
+                      } catch (e) {
+                        if (ctx.mounted) {
+                          setDialogState(() => uploading = false);
+                        }
+                        _showSnack(
+                          'Project upload failed: $e',
+                          isError: true,
+                        );
+                      }
+                    },
+              child: Text(
+                uploading ? 'Uploading...' : 'Submit Project',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1475,23 +2155,6 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
     );
   }
 
-  Widget _iconBadge(
-    IconData icon,
-    Color color, {
-    double size = 40,
-    double iconSize = 20,
-  }) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Icon(icon, color: color, size: iconSize),
-    );
-  }
-
   Widget _emptyCard({
     required EleesaPalette p,
     required IconData icon,
@@ -1503,7 +2166,7 @@ class _Wave3HubScreenState extends State<Wave3HubScreen>
       p: p,
       child: Column(
         children: [
-          _iconBadge(icon, color, size: 48, iconSize: 24),
+          EleesaColoredIcon(icon, color: color, size: 48, iconSize: 24),
           const SizedBox(height: 10),
           Text(
             title,

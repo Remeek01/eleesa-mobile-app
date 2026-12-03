@@ -1,4 +1,5 @@
-﻿import 'package:flutter/material.dart';
+﻿import 'dart:convert';
+import 'package:flutter/material.dart';
 import '../../models/user_model.dart';
 import '../../services/academic_service.dart';
 import '../../services/profile_service.dart';
@@ -88,11 +89,16 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
       final userMap = res['user'] is Map
           ? JsonRow.from(res['user'] as Map)
           : <String, dynamic>{};
-      final profMap =
-          res['profile'] is Map ? JsonRow.from(res['profile'] as Map) : null;
+      final profMap = res['profile'] is Map
+          ? JsonRow.from(res['profile'] as Map)
+          : <String, dynamic>{};
+      final avatarData = (userMap['avatar_data'] ?? '').toString().trim();
+      if (avatarData.isNotEmpty) {
+        profMap['avatar_data'] = avatarData;
+      }
       final completed = userMap['profile_completed'] == true;
       final userLevel =
-          (profMap?['level'] ?? userMap['level'] ?? '300').toString();
+          (profMap['level'] ?? userMap['level'] ?? '300').toString();
 
       final ov = await _academicService.fetchOverview(
         email: widget.user.email,
@@ -178,6 +184,131 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
     );
   }
 
+  ImageProvider? _resolveAvatarImage(Map<String, dynamic>? row) {
+    if (row == null) return null;
+    final raw = (row['avatar_data'] ??
+            row['avatar_url'] ??
+            row['profile_image'] ??
+            row['photo_url'] ??
+            row['avatar'] ??
+            '')
+        .toString()
+        .trim();
+    if (raw.isEmpty || raw.startsWith('preset:')) return null;
+    if (raw.startsWith('http://') || raw.startsWith('https://')) {
+      return NetworkImage(raw);
+    }
+    try {
+      final cleanB64 = raw.contains(',') ? raw.split(',').last : raw;
+      return MemoryImage(base64Decode(cleanB64));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Widget _buildUserAvatar({
+    required String name,
+    required Color accent,
+    Map<String, dynamic>? row,
+    double radius = 18,
+  }) {
+    final img = _resolveAvatarImage(row);
+    final initial = name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : 'E';
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: accent.withValues(alpha: 0.2),
+      backgroundImage: img,
+      child: img == null
+          ? Text(
+              initial,
+              style: TextStyle(
+                color: accent,
+                fontWeight: FontWeight.bold,
+                fontSize: radius * 0.78,
+              ),
+            )
+          : null,
+    );
+  }
+
+  List<ElectricNavItem> _navItemsForRole() {
+    if (_isStudent) {
+      return const [
+        ElectricNavItem(
+          icon: Icons.bolt_rounded,
+          selectedIcon: Icons.bolt_rounded,
+          label: 'Home',
+        ),
+        ElectricNavItem(
+          icon: Icons.menu_book_rounded,
+          selectedIcon: Icons.menu_book_rounded,
+          label: 'Study',
+        ),
+        ElectricNavItem(
+          icon: Icons.groups_rounded,
+          selectedIcon: Icons.groups_rounded,
+          label: 'People',
+        ),
+        ElectricNavItem(
+          icon: Icons.storefront_rounded,
+          selectedIcon: Icons.storefront_rounded,
+          label: 'Market',
+        ),
+        ElectricNavItem(
+          icon: Icons.shield_rounded,
+          selectedIcon: Icons.shield_rounded,
+          label: 'My Vault',
+        ),
+      ];
+    }
+    if (_isHod) {
+      return const [
+        ElectricNavItem(
+          icon: Icons.admin_panel_settings_rounded,
+          selectedIcon: Icons.admin_panel_settings_rounded,
+          label: 'Command',
+        ),
+        ElectricNavItem(
+          icon: Icons.menu_book_rounded,
+          selectedIcon: Icons.menu_book_rounded,
+          label: 'Academics',
+        ),
+        ElectricNavItem(
+          icon: Icons.account_balance_rounded,
+          selectedIcon: Icons.account_balance_rounded,
+          label: 'Dept Info',
+        ),
+        ElectricNavItem(
+          icon: Icons.shield_rounded,
+          selectedIcon: Icons.shield_rounded,
+          label: 'My Vault',
+        ),
+      ];
+    }
+    return const [
+      ElectricNavItem(
+        icon: Icons.bolt_rounded,
+        selectedIcon: Icons.bolt_rounded,
+        label: 'Busbar',
+      ),
+      ElectricNavItem(
+        icon: Icons.menu_book_rounded,
+        selectedIcon: Icons.menu_book_rounded,
+        label: 'Academics',
+      ),
+      ElectricNavItem(
+        icon: Icons.campaign_rounded,
+        selectedIcon: Icons.campaign_rounded,
+        label: 'Notices',
+      ),
+      ElectricNavItem(
+        icon: Icons.shield_rounded,
+        selectedIcon: Icons.shield_rounded,
+        label: 'My Vault',
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -189,10 +320,12 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
         final hubSubtitle = _isStudent
             ? 'STUDENT HUB \u2022 LEVEL ${_profile?['level'] ?? '---'}'
             : (_isHod ? 'HOD CONTROL ROOM' : 'LECTURER BUSBAR');
+        final navItems = _navItemsForRole();
+        final safeIndex = _bottomTab.clamp(0, navItems.length - 1);
 
         return Scaffold(
           backgroundColor: p.canvas,
-          extendBody: true,
+          extendBody: false,
           appBar: AppBar(
             backgroundColor: p.surface,
             foregroundColor: p.textPrimary,
@@ -228,112 +361,95 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
               ],
             ),
             actions: [
-              IconButton(
-                tooltip: 'Department Notices',
-                icon: Icon(
-                  Icons.notifications_outlined,
-                  color: p.accent,
-                ),
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => AnnouncementsScreen(
-                      userRole: _roleKey,
-                      userName: displayName,
-                      userEmail: widget.user.email,
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => AnnouncementsScreen(
+                        userRole: _roleKey,
+                        userName: displayName,
+                        userEmail: widget.user.email,
+                      ),
                     ),
+                  ),
+                  child: const EleesaColoredIcon(
+                    Icons.notifications_active_rounded,
+                    color: EleesaIconColors.amber,
+                    secondaryColor: EleesaIconColors.coral,
+                    size: 34,
+                    iconSize: 17,
                   ),
                 ),
               ),
-              IconButton(
-                tooltip: 'Toggle Theme',
-                icon: Icon(
-                  p.isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-                  color: p.accent,
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: eleesaTheme.toggleTheme,
+                  child: EleesaColoredIcon(
+                    p.isDark
+                        ? Icons.wb_sunny_rounded
+                        : Icons.nightlight_round,
+                    color: p.isDark
+                        ? EleesaIconColors.amber
+                        : EleesaIconColors.violet,
+                    size: 34,
+                    iconSize: 17,
+                  ),
                 ),
-                onPressed: eleesaTheme.toggleTheme,
               ),
-              IconButton(
-                tooltip: 'Refresh Grid',
-                icon: Icon(Icons.refresh, color: p.textSecondary),
-                onPressed: _initHub,
+              Padding(
+                padding: const EdgeInsets.only(left: 3, right: 8),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: _initHub,
+                  child: const EleesaColoredIcon(
+                    Icons.sync_rounded,
+                    color: EleesaIconColors.emerald,
+                    secondaryColor: EleesaIconColors.cyan,
+                    size: 34,
+                    iconSize: 17,
+                  ),
+                ),
               ),
               Padding(
                 padding: const EdgeInsets.only(right: 10),
                 child: GestureDetector(
-                  onTap: () => setState(() => _bottomTab = 4),
-                  child: CircleAvatar(
+                  onTap: () =>
+                      setState(() => _bottomTab = navItems.length - 1),
+                  child: _buildUserAvatar(
+                    name: displayName,
+                    accent: p.accent,
+                    row: _profile,
                     radius: 16,
-                    backgroundColor: p.accent.withValues(alpha: 0.2),
-                    child: Text(
-                      displayName.isNotEmpty
-                          ? displayName[0].toUpperCase()
-                          : 'E',
-                      style: TextStyle(
-                        color: p.accent,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
-                      ),
-                    ),
                   ),
                 ),
               ),
             ],
           ),
           drawer: _buildCategorizedDrawer(p, displayName),
-          body: _buildBodyForTab(p, displayName),
+          body: _buildBodyForTab(p, displayName, safeIndex),
           bottomNavigationBar: ElectricGlassNavBar(
-            selectedIndex: _bottomTab,
+            selectedIndex: safeIndex,
             onDestinationSelected: (idx) => setState(() => _bottomTab = idx),
             accentColor: p.accent,
             surfaceColor: p.surface,
             textPrimary: p.textPrimary,
             textSecondary: p.textSecondary,
             isDark: p.isDark,
-            items: const [
-              ElectricNavItem(
-                icon: Icons.bolt_outlined,
-                selectedIcon: Icons.bolt,
-                label: 'Home',
-              ),
-              ElectricNavItem(
-                icon: Icons.menu_book_outlined,
-                selectedIcon: Icons.menu_book,
-                label: 'Study',
-              ),
-              ElectricNavItem(
-                icon: Icons.groups_outlined,
-                selectedIcon: Icons.groups,
-                label: 'People',
-              ),
-              ElectricNavItem(
-                icon: Icons.storefront_outlined,
-                selectedIcon: Icons.storefront,
-                label: 'Store',
-              ),
-              ElectricNavItem(
-                icon: Icons.shield_outlined,
-                selectedIcon: Icons.shield,
-                label: 'My Vault',
-              ),
-            ],
+            items: navItems,
           ),
         );
       },
     );
   }
 
-  Widget _buildBodyForTab(EleesaPalette p, String displayName) {
-    if (_bottomTab == 4) {
-      return ProfileScreen(
-        email: widget.user.email,
-        fullName: displayName,
-        roleKey: _roleKey,
-        embedded: true,
-      );
-    }
-
-    if (_bottomTab == 1) {
+  Widget _buildBodyForTab(
+      EleesaPalette p, String displayName, int activeIndex) {
+    if (activeIndex == 1) {
       return AcademicHubScreen(
         key: ValueKey('acad_$_academicInitialTab'),
         email: widget.user.email,
@@ -345,28 +461,79 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
       );
     }
 
-    if (_bottomTab == 2) {
-      return Wave4CommunityHub(
-        key: const ValueKey('wave4_people'),
-        initialTabIndex: 0,
-        embeddedInBottomNav: true,
-        userRole: _roleKey,
-        userName: displayName,
-        userLevel: (_profile?['level'] ?? '300').toString(),
-        accentColor: p.accent,
-      );
-    }
-
-    if (_bottomTab == 3) {
-      return Wave4CommunityHub(
-        key: const ValueKey('wave4_store'),
-        initialTabIndex: 1,
-        embeddedInBottomNav: true,
-        userRole: _roleKey,
-        userName: displayName,
-        userLevel: (_profile?['level'] ?? '300').toString(),
-        accentColor: p.accent,
-      );
+    if (_isStudent) {
+      if (activeIndex == 2) {
+        return Wave4CommunityHub(
+          key: const ValueKey('wave4_people'),
+          initialTabIndex: 0,
+          embeddedInBottomNav: true,
+          userRole: _roleKey,
+          userName: displayName,
+          userLevel: (_profile?['level'] ?? '300').toString(),
+          accentColor: p.accent,
+        );
+      }
+      if (activeIndex == 3) {
+        return Wave4CommunityHub(
+          key: const ValueKey('wave4_market'),
+          initialTabIndex: 1,
+          embeddedInBottomNav: true,
+          userRole: _roleKey,
+          userName: displayName,
+          userLevel: (_profile?['level'] ?? '300').toString(),
+          accentColor: p.accent,
+        );
+      }
+      if (activeIndex == 4) {
+        return ProfileScreen(
+          email: widget.user.email,
+          fullName: displayName,
+          roleKey: _roleKey,
+          embedded: true,
+          onAvatarUpdated: (newAvatar) {
+            if (!mounted) return;
+            setState(() {
+              _profile = {
+                ...?_profile,
+                'avatar_data': newAvatar,
+              };
+            });
+          },
+        );
+      }
+    } else {
+      if (activeIndex == 2) {
+        if (_isHod) {
+          return DepartmentDirectoryScreen(
+            email: widget.user.email,
+            roleKey: _roleKey,
+            initialTab: 0,
+          );
+        }
+        return AnnouncementsScreen(
+          userRole: _roleKey,
+          userName: displayName,
+          userEmail: widget.user.email,
+          embedded: true,
+        );
+      }
+      if (activeIndex == 3) {
+        return ProfileScreen(
+          email: widget.user.email,
+          fullName: displayName,
+          roleKey: _roleKey,
+          embedded: true,
+          onAvatarUpdated: (newAvatar) {
+            if (!mounted) return;
+            setState(() {
+              _profile = {
+                ...?_profile,
+                'avatar_data': newAvatar,
+              };
+            });
+          },
+        );
+      }
     }
 
     if (_loading) {
@@ -376,19 +543,21 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
     return RefreshIndicator(
       onRefresh: _initHub,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 110),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
         children: [
-          if (_isStudent) _buildStudentHub(p),
-          if (!_isStudent && !_isHod) _buildLecturerHub(p),
-          if (_isHod) _buildHodHub(p),
-          const SizedBox(height: 16),
-          _buildDashboardAcademicWidgets(p),
+          if (_isStudent) ...[
+            _buildStudentHub(p),
+            const SizedBox(height: 16),
+            _buildStudentAcademicWidgets(p),
+          ],
+          if (!_isStudent && !_isHod) _buildLecturerHub(p, displayName),
+          if (_isHod) _buildHodHub(p, displayName),
         ],
       ),
     );
   }
 
-  Widget _buildDashboardAcademicWidgets(EleesaPalette p) {
+  Widget _buildStudentAcademicWidgets(EleesaPalette p) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -406,7 +575,8 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
           children: [
             _quickTile(
               p,
-              icon: Icons.menu_book_outlined,
+              icon: Icons.menu_book_rounded,
+              iconColor: EleesaIconColors.cyan,
               title: 'Courses ($_totalCourses)',
               sub: 'Syllabi & Credits',
               onTap: () => _openAcademicSection(0),
@@ -414,7 +584,8 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
             const SizedBox(width: 8),
             _quickTile(
               p,
-              icon: Icons.schedule_outlined,
+              icon: Icons.schedule_rounded,
+              iconColor: EleesaIconColors.amber,
               title: 'Timetables',
               sub: 'Lectures & Exams',
               onTap: () => _openAcademicSection(1),
@@ -422,7 +593,8 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
             const SizedBox(width: 8),
             _quickTile(
               p,
-              icon: Icons.badge_outlined,
+              icon: Icons.badge_rounded,
+              iconColor: EleesaIconColors.violet,
               title: 'Faculty',
               sub: 'Staff & Hours',
               onTap: () => Navigator.push(
@@ -439,11 +611,95 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
           ],
         ),
         const SizedBox(height: 18),
+        _buildScheduleSnapshotSection(p, headerLabel: 'TIMETABLE SNAPSHOT'),
+        const SizedBox(height: 16),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              'TIMETABLE SNAPSHOT',
+              'ACADEMIC CALENDAR HIGHLIGHTS',
+              style: TextStyle(
+                color: p.accent,
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 1.2,
+              ),
+            ),
+            GestureDetector(
+              onTap: () => _openAcademicSection(2),
+              child: Text(
+                'All Dates \u2192',
+                style: TextStyle(
+                  color: p.accent,
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        ..._calendarHighlights.take(3).map(
+          (ev) => Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: p.surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: p.border),
+            ),
+            child: Row(
+              children: [
+                const EleesaColoredIcon(
+                  Icons.event_note_rounded,
+                  color: EleesaIconColors.teal,
+                  secondaryColor: EleesaIconColors.blue,
+                  size: 36,
+                  iconSize: 18,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        (ev['title'] ?? '').toString(),
+                        style: TextStyle(
+                          color: p.textPrimary,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                        ),
+                      ),
+                      Text(
+                        '${ev['event_date']} \u2022 ${ev['category']}',
+                        style: TextStyle(
+                          color: p.textSecondary,
+                          fontSize: 11.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildScheduleSnapshotSection(
+    EleesaPalette p, {
+    required String headerLabel,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              headerLabel,
               style: TextStyle(
                 color: p.accent,
                 fontSize: 11,
@@ -474,7 +730,7 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
               border: Border.all(color: p.border),
             ),
             child: Text(
-              'No lecture slots scheduled for this level yet.',
+              'No lecture slots scheduled yet.',
               style: TextStyle(color: p.textSecondary, fontSize: 12.5),
             ),
           )
@@ -535,72 +791,6 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
               ),
             ),
           ),
-        const SizedBox(height: 16),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              'ACADEMIC CALENDAR HIGHLIGHTS',
-              style: TextStyle(
-                color: p.accent,
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1.2,
-              ),
-            ),
-            GestureDetector(
-              onTap: () => _openAcademicSection(2),
-              child: Text(
-                'All Dates \u2192',
-                style: TextStyle(
-                  color: p.accent,
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        ..._calendarHighlights.take(3).map(
-          (ev) => Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: p.surface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: p.border),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.event_note_outlined, color: p.accent, size: 20),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        (ev['title'] ?? '').toString(),
-                        style: TextStyle(
-                          color: p.textPrimary,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                        ),
-                      ),
-                      Text(
-                        '${ev['event_date']} \u2022 ${ev['category']}',
-                        style: TextStyle(
-                          color: p.textSecondary,
-                          fontSize: 11.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
       ],
     );
   }
@@ -608,6 +798,7 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
   Widget _quickTile(
     EleesaPalette p, {
     required IconData icon,
+    required Color iconColor,
     required String title,
     required String sub,
     required VoidCallback onTap,
@@ -619,13 +810,18 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: p.surface,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(color: p.border),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, color: p.accent, size: 20),
+              EleesaColoredIcon(
+                icon,
+                color: iconColor,
+                size: 36,
+                iconSize: 18,
+              ),
               const SizedBox(height: 8),
               Text(
                 title,
@@ -651,8 +847,7 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
     );
   }
 
-  void _openWave3Section(EleesaPalette p, String displayName, int tabIndex) {
-    Navigator.pop(context);
+  void _openWave3Direct(EleesaPalette p, String displayName, int tabIndex) {
     final lvl = (_profile?['level']?.toString().trim().isNotEmpty == true)
         ? _profile!['level'].toString()
         : '300';
@@ -661,7 +856,7 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
       MaterialPageRoute(
         builder: (_) => Wave3HubScreen(
           initialTabIndex: tabIndex,
-          userRole: 'student',
+          userRole: _roleKey,
           userName: displayName,
           userEmail: widget.user.email,
           userLevel: lvl,
@@ -671,8 +866,14 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
     );
   }
 
+  void _openWave3FromDrawer(EleesaPalette p, String displayName, int tabIndex) {
+    Navigator.pop(context);
+    _openWave3Direct(p, displayName, tabIndex);
+  }
+
   Widget _buildCategorizedDrawer(EleesaPalette p, String displayName) {
     final userLevel = (_profile?['level'] ?? '300').toString();
+    final vaultIndex = _navItemsForRole().length - 1;
 
     return Drawer(
       backgroundColor: p.surface,
@@ -689,7 +890,12 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
               ),
               child: Row(
                 children: [
-                  EleesaCrestLogo(size: 38, accent: p.accent),
+                  _buildUserAvatar(
+                    name: displayName,
+                    accent: p.accent,
+                    row: _profile,
+                    radius: 20,
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -723,13 +929,22 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
             ),
             const SizedBox(height: 14),
             _drawerCategory(p, 'COMMAND & SCHEDULE'),
-            _drawerTile(p, Icons.dashboard_outlined, 'Home Dashboard', () {
-              Navigator.pop(context);
-              setState(() => _bottomTab = 0);
-            }),
             _drawerTile(
               p,
-              Icons.calendar_today_outlined,
+              Icons.dashboard_rounded,
+              EleesaIconColors.cyan,
+              _isHod
+                  ? 'HoD Command Dashboard'
+                  : (_isStaff ? 'Lecturer Busbar Home' : 'Home Dashboard'),
+              () {
+                Navigator.pop(context);
+                setState(() => _bottomTab = 0);
+              },
+            ),
+            _drawerTile(
+              p,
+              Icons.calendar_today_rounded,
+              EleesaIconColors.amber,
               'Timetable & Calendar',
               () {
                 Navigator.pop(context);
@@ -738,207 +953,260 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
             ),
             _drawerTile(
               p,
-              Icons.account_tree_outlined,
+              Icons.account_tree_rounded,
+              EleesaIconColors.blue,
               'Courses & Curriculum',
               () {
                 Navigator.pop(context);
                 _openAcademicSection(0);
               },
             ),
-            _drawerTile(p, Icons.memory_outlined, 'Labs & Equipment', () {
-              _openWave3Section(p, displayName, 1);
-            }),
-            const SizedBox(height: 10),
-            _drawerCategory(p, 'STUDY & ENGINEERING'),
             _drawerTile(
               p,
-              Icons.folder_special_outlined,
+              Icons.biotech_rounded,
+              EleesaIconColors.emerald,
+              'Labs & Equipment',
+              () => _openWave3FromDrawer(p, displayName, 1),
+            ),
+            const SizedBox(height: 10),
+            _drawerCategory(
+              p,
+              _isStudent ? 'STUDY & ENGINEERING' : 'RESOURCES & PUBLICATIONS',
+            ),
+            _drawerTile(
+              p,
+              Icons.folder_special_rounded,
+              EleesaIconColors.teal,
               'Resource Library & Uploads',
-              () => _openWave3Section(p, displayName, 0),
+              () => _openWave3FromDrawer(p, displayName, 0),
             ),
             _drawerTile(
               p,
-              Icons.science_outlined,
-              'Projects & Research',
-              () => _openWave3Section(p, displayName, 2),
+              Icons.science_rounded,
+              EleesaIconColors.violet,
+              _isStudent
+                  ? 'Projects & Research'
+                  : 'Past Projects (Open Source PDFs)',
+              () => _openWave3FromDrawer(p, displayName, 2),
             ),
             _drawerTile(
               p,
-              Icons.engineering_outlined,
-              'Industrial Attachment',
-              () => _openWave3Section(p, displayName, 3),
+              Icons.engineering_rounded,
+              EleesaIconColors.orange,
+              _isStudent
+                  ? 'Industrial Attachment (Apply)'
+                  : 'Post Internship Links & Forms',
+              () => _openWave3FromDrawer(p, displayName, 3),
             ),
-            _drawerTile(
-              p,
-              Icons.calculate_outlined,
-              'EEE Tools & CWA Calc',
-              () {
-                Navigator.pop(context);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => Wave5ToolsHub(
-                      initialTabIndex: 0,
-                      userRole: _roleKey,
-                      userName: displayName,
-                      userLevel: userLevel,
-                      accentColor: p.accent,
+            if (_isStudent) ...[
+              _drawerTile(
+                p,
+                Icons.calculate_rounded,
+                EleesaIconColors.cyan,
+                'EEE Tools & CWA Calc',
+                () {
+                  Navigator.pop(context);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => Wave5ToolsHub(
+                        initialTabIndex: 0,
+                        userRole: _roleKey,
+                        userName: displayName,
+                        userLevel: userLevel,
+                        accentColor: p.accent,
+                      ),
                     ),
-                  ),
-                );
-              },
-            ),
-            _drawerTile(
-              p,
-              Icons.description_outlined,
-              'Forms & Downloads',
-              () {
-                Navigator.pop(context);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => Wave5ToolsHub(
-                      initialTabIndex: 1,
-                      userRole: _roleKey,
-                      userName: displayName,
-                      userLevel: userLevel,
-                      accentColor: p.accent,
+                  );
+                },
+              ),
+              _drawerTile(
+                p,
+                Icons.description_rounded,
+                EleesaIconColors.amber,
+                'Forms & Downloads',
+                () {
+                  Navigator.pop(context);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => Wave5ToolsHub(
+                        initialTabIndex: 1,
+                        userRole: _roleKey,
+                        userName: displayName,
+                        userLevel: userLevel,
+                        accentColor: p.accent,
+                      ),
                     ),
-                  ),
-                );
-              },
-            ),
+                  );
+                },
+              ),
+            ],
             const SizedBox(height: 10),
-            _drawerCategory(p, 'COMMUNITY & MARKET'),
+            _drawerCategory(p, 'COMMUNITY, SOCIAL & MARKET'),
             _drawerTile(
               p,
-              Icons.campaign_outlined,
+              Icons.campaign_rounded,
+              EleesaIconColors.coral,
               'Notices & IEEE/GhIE Events',
               () {
                 Navigator.pop(context);
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => Wave4CommunityHub(
-                      initialTabIndex: 2,
+                    builder: (_) => AnnouncementsScreen(
                       userRole: _roleKey,
                       userName: displayName,
-                      userLevel: userLevel,
-                      accentColor: p.accent,
+                      userEmail: widget.user.email,
                     ),
                   ),
                 );
               },
             ),
-            _drawerTile(p, Icons.people_alt_outlined, 'Know Your People', () {
-              Navigator.pop(context);
-              setState(() => _bottomTab = 2);
-            }),
             _drawerTile(
               p,
-              Icons.storefront_outlined,
-              'ELEESA Store (Jiji Market)',
+              Icons.people_alt_rounded,
+              EleesaIconColors.blue,
+              'Know Your People (Social Profiles)',
               () {
                 Navigator.pop(context);
-                setState(() => _bottomTab = 3);
+                if (_isStudent) {
+                  setState(() => _bottomTab = 2);
+                } else {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => Wave4CommunityHub(
+                        initialTabIndex: 0,
+                        userRole: _roleKey,
+                        userName: displayName,
+                        userLevel: userLevel,
+                        accentColor: p.accent,
+                      ),
+                    ),
+                  );
+                }
               },
             ),
-            _drawerTile(p, Icons.work_outline, 'Alumni & Careers', () {
-              Navigator.pop(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => Wave4CommunityHub(
-                    initialTabIndex: 0,
-                    userRole: _roleKey,
-                    userName: displayName,
-                    userLevel: userLevel,
-                    accentColor: p.accent,
-                  ),
-                ),
-              );
-            }),
             _drawerTile(
               p,
-              Icons.support_agent_outlined,
-              'Feedback & Help Desk',
+              Icons.storefront_rounded,
+              EleesaIconColors.emerald,
+              'ELEESA Online Shop',
+              () {
+                Navigator.pop(context);
+                if (_isStudent) {
+                  setState(() => _bottomTab = 3);
+                } else {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => Wave4CommunityHub(
+                        initialTabIndex: 1,
+                        userRole: _roleKey,
+                        userName: displayName,
+                        userLevel: userLevel,
+                        accentColor: p.accent,
+                      ),
+                    ),
+                  );
+                }
+              },
+            ),
+            if (_isStudent)
+              _drawerTile(
+                p,
+                Icons.support_agent_rounded,
+                EleesaIconColors.teal,
+                'Feedback & Help Desk',
+                () {
+                  Navigator.pop(context);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => Wave5ToolsHub(
+                        initialTabIndex: 2,
+                        userRole: _roleKey,
+                        userName: displayName,
+                        userLevel: userLevel,
+                        accentColor: p.accent,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            const SizedBox(height: 10),
+            _drawerCategory(p, 'DEPARTMENT & ACCOUNT'),
+            _drawerTile(
+              p,
+              _isHod ? Icons.edit_note_rounded : Icons.info_rounded,
+              EleesaIconColors.emerald,
+              _isHod
+                  ? 'Edit Department Information'
+                  : 'About the Department',
               () {
                 Navigator.pop(context);
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => Wave5ToolsHub(
-                      initialTabIndex: 2,
-                      userRole: _roleKey,
-                      userName: displayName,
-                      userLevel: userLevel,
-                      accentColor: p.accent,
+                    builder: (_) => DepartmentDirectoryScreen(
+                      email: widget.user.email,
+                      roleKey: _roleKey,
+                      initialTab: 0,
                     ),
                   ),
                 );
               },
             ),
-            const SizedBox(height: 10),
-            _drawerCategory(p, 'DEPARTMENT & ACCOUNT'),
-            _drawerTile(p, Icons.info_outline, 'About the Department', () {
-              Navigator.pop(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => DepartmentDirectoryScreen(
-                    email: widget.user.email,
-                    roleKey: _roleKey,
-                    initialTab: 0,
-                  ),
-                ),
-              );
-            }),
-            _drawerTile(p, Icons.badge_outlined, 'Staff Directory', () {
-              Navigator.pop(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => DepartmentDirectoryScreen(
-                    email: widget.user.email,
-                    roleKey: _roleKey,
-                    initialTab: 1,
-                  ),
-                ),
-              );
-            }),
-            if (_isStaff)
-              _drawerTile(
-                p,
-                Icons.admin_panel_settings_outlined,
-                'Staff-Only Grid Tools',
-                () {
-                  Navigator.pop(context);
-                  setState(() => _bottomTab = 0);
-                },
-              ),
             _drawerTile(
               p,
-              Icons.shield_outlined,
+              Icons.badge_rounded,
+              EleesaIconColors.amber,
+              'Staff Directory',
+              () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => DepartmentDirectoryScreen(
+                      email: widget.user.email,
+                      roleKey: _roleKey,
+                      initialTab: 1,
+                    ),
+                  ),
+                );
+              },
+            ),
+            _drawerTile(
+              p,
+              Icons.shield_rounded,
+              EleesaIconColors.cyan,
               'My Encrypted Vault & Photo',
               () {
                 Navigator.pop(context);
-                setState(() => _bottomTab = 4);
+                setState(() => _bottomTab = vaultIndex);
               },
             ),
-            _drawerTile(p, Icons.settings_outlined, 'Settings & Theme', () {
-              Navigator.pop(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => SettingsScreen(
-                    email: widget.user.email,
-                    fullName: displayName,
-                    roleKey: _roleKey,
-                    onLogout: _logout,
+            _drawerTile(
+              p,
+              Icons.settings_rounded,
+              EleesaIconColors.violet,
+              'Settings, Theme & Font',
+              () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => SettingsScreen(
+                      email: widget.user.email,
+                      fullName: displayName,
+                      roleKey: _roleKey,
+                      onLogout: _logout,
+                    ),
                   ),
-                ),
-              );
-            }),
+                );
+              },
+            ),
           ],
         ),
       ),
@@ -963,13 +1231,20 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
   Widget _drawerTile(
     EleesaPalette p,
     IconData icon,
+    Color iconColor,
     String title,
     VoidCallback onTap,
   ) {
     return ListTile(
       dense: true,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      leading: Icon(icon, size: 20, color: p.textSecondary),
+      leading: EleesaColoredIcon(
+        icon,
+        color: iconColor,
+        size: 32,
+        iconSize: 16,
+        borderRadius: 9,
+      ),
       title: Text(
         title,
         style: TextStyle(
@@ -1004,9 +1279,12 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
           ),
           child: Row(
             children: [
-              CircleAvatar(
-                backgroundColor: palette.accent.withValues(alpha: 0.16),
-                child: Icon(Icons.security, color: palette.accent),
+              const EleesaColoredIcon(
+                Icons.verified_user_rounded,
+                color: EleesaIconColors.cyan,
+                secondaryColor: EleesaIconColors.emerald,
+                size: 40,
+                iconSize: 20,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -1049,7 +1327,7 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
     );
   }
 
-  Widget _buildLecturerHub(EleesaPalette palette) {
+  Widget _buildLecturerHub(EleesaPalette palette, String displayName) {
     final p = _profile ?? {};
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1059,18 +1337,64 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
           titleAndSpec:
               '${p['academic_title'] ?? 'Lecturer'}  \u2022  ${p['specialization'] ?? 'EEE Faculty'}',
           totalStudents: _levelCounts['total'] ?? 0,
-          onProfileTap: () => setState(() => _bottomTab = 4),
+          onProfileTap: () => setState(() => _bottomTab = 3),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          'FACULTY TEACHING & UPLOAD CONSOLE',
+          style: TextStyle(
+            color: palette.accent,
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 1.2,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            _quickTile(
+              palette,
+              icon: Icons.picture_as_pdf_rounded,
+              iconColor: EleesaIconColors.coral,
+              title: 'Past Projects',
+              sub: 'Upload PDF Archive',
+              onTap: () => _openWave3Direct(palette, displayName, 2),
+            ),
+            const SizedBox(width: 8),
+            _quickTile(
+              palette,
+              icon: Icons.engineering_rounded,
+              iconColor: EleesaIconColors.emerald,
+              title: 'Internship Slot',
+              sub: 'Post Form / PDF',
+              onTap: () => _openWave3Direct(palette, displayName, 3),
+            ),
+            const SizedBox(width: 8),
+            _quickTile(
+              palette,
+              icon: Icons.menu_book_rounded,
+              iconColor: EleesaIconColors.blue,
+              title: 'Courses ($_totalCourses)',
+              sub: 'Syllabi & Notes',
+              onTap: () => _openAcademicSection(0),
+            ),
+          ],
         ),
         const SizedBox(height: 16),
         _buildFourLevelStudentInspector(
           palette,
           accentColor: EleesaColors.highVoltageAmber,
         ),
+        const SizedBox(height: 16),
+        _buildScheduleSnapshotSection(
+          palette,
+          headerLabel: 'DEPARTMENT LECTURE SCHEDULE',
+        ),
       ],
     );
   }
 
-  Widget _buildHodHub(EleesaPalette palette) {
+  Widget _buildHodHub(EleesaPalette palette, String displayName) {
     final p = _profile ?? {};
     const emerald = Color(0xFF10B981);
     return Column(
@@ -1079,7 +1403,113 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
         HodMainGridHeader(
           hodName: (p['full_name'] ?? widget.user.fullName).toString(),
           levelCounts: _levelCounts,
-          onProfileTap: () => setState(() => _bottomTab = 4),
+          onProfileTap: () => setState(() => _bottomTab = 3),
+        ),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: palette.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: emerald.withValues(alpha: 0.55)),
+          ),
+          child: Row(
+            children: [
+              const EleesaColoredIcon(
+                Icons.edit_document,
+                color: EleesaIconColors.emerald,
+                secondaryColor: EleesaIconColors.teal,
+                size: 40,
+                iconSize: 20,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Department Profile & Visitor Portal',
+                      style: TextStyle(
+                        color: palette.textPrimary,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'HoD-only: Edit mission, overview & contacts across all 3 hubs and Visitor screen',
+                      style: TextStyle(
+                        color: palette.textSecondary,
+                        fontSize: 11.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: emerald,
+                  foregroundColor: const Color(0xFF061018),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                ),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => DepartmentDirectoryScreen(
+                      email: widget.user.email,
+                      roleKey: _roleKey,
+                      initialTab: 0,
+                    ),
+                  ),
+                ),
+                child: const Text(
+                  'Edit Info',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            _quickTile(
+              palette,
+              icon: Icons.picture_as_pdf_rounded,
+              iconColor: EleesaIconColors.coral,
+              title: 'Past Projects',
+              sub: 'Upload PDFs',
+              onTap: () => _openWave3Direct(palette, displayName, 2),
+            ),
+            const SizedBox(width: 8),
+            _quickTile(
+              palette,
+              icon: Icons.engineering_rounded,
+              iconColor: EleesaIconColors.emerald,
+              title: 'Internships',
+              sub: 'Post Form/PDF',
+              onTap: () => _openWave3Direct(palette, displayName, 3),
+            ),
+            const SizedBox(width: 8),
+            _quickTile(
+              palette,
+              icon: Icons.campaign_rounded,
+              iconColor: EleesaIconColors.amber,
+              title: 'Notices',
+              sub: 'Broadcast Alert',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => AnnouncementsScreen(
+                    userRole: _roleKey,
+                    userName: displayName,
+                    userEmail: widget.user.email,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 16),
         _buildFourLevelStudentInspector(palette, accentColor: emerald),
@@ -1117,9 +1547,11 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
                 border: Border.all(color: palette.border),
               ),
               child: ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: emerald.withValues(alpha: 0.18),
-                  child: const Icon(Icons.school, color: emerald),
+                leading: _buildUserAvatar(
+                  name: (s['full_name'] ?? 'S').toString(),
+                  accent: emerald,
+                  row: s,
+                  radius: 20,
                 ),
                 title: Text(
                   '${s['academic_title'] ?? 'Staff'} ${s['full_name'] ?? ''}',
@@ -1210,7 +1642,16 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
           decoration: InputDecoration(
             hintText: 'Search Level $_selectedLevelTab by name or index...',
             hintStyle: TextStyle(color: palette.textSecondary, fontSize: 13),
-            prefixIcon: Icon(Icons.search, color: accentColor),
+            prefixIcon: Padding(
+              padding: const EdgeInsets.all(8.0),
+              child: EleesaColoredIcon(
+                Icons.search_rounded,
+                color: accentColor,
+                size: 30,
+                iconSize: 16,
+                borderRadius: 8,
+              ),
+            ),
             filled: true,
             fillColor: palette.surface,
             contentPadding: const EdgeInsets.symmetric(vertical: 10),
@@ -1252,18 +1693,11 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
               child: ExpansionTile(
                 iconColor: accentColor,
                 collapsedIconColor: palette.textSecondary,
-                leading: CircleAvatar(
-                  backgroundColor: accentColor.withValues(alpha: 0.18),
-                  child: Text(
-                    (st['full_name'] ?? 'S')
-                        .toString()
-                        .substring(0, 1)
-                        .toUpperCase(),
-                    style: TextStyle(
-                      color: accentColor,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+                leading: _buildUserAvatar(
+                  name: (st['full_name'] ?? 'S').toString(),
+                  accent: accentColor,
+                  row: st,
+                  radius: 20,
                 ),
                 title: Text(
                   (st['full_name'] ?? '').toString(),

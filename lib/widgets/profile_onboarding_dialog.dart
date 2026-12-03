@@ -6,7 +6,7 @@ Future<bool?> showProfileOnboardingPopup({
   required BuildContext context,
   required String email,
   required String initialFullName,
-  required String roleKey, // 'student', 'lecturer', 'hod_admin', 'executive'
+  required String roleKey,
   Map<String, dynamic>? existingProfile,
   bool isMandatory = false,
 }) {
@@ -61,10 +61,15 @@ class _ProfileOnboardingDialogState extends State<_ProfileOnboardingDialog> {
   bool _isSaving = false;
   String? _serverStatus;
 
-  bool get _isStudent =>
-      widget.roleKey == 'student' || widget.roleKey == 'executive';
-  bool get _isHod =>
-      widget.roleKey == 'hod_admin' || widget.roleKey == 'hodAdmin';
+  bool get _isStudent {
+    final r = widget.roleKey.toLowerCase();
+    return r == 'student' || r == 'executive';
+  }
+
+  bool get _isHod {
+    final r = widget.roleKey.toLowerCase();
+    return r == 'hod_admin' || r == 'hodadmin' || r == 'hod';
+  }
 
   @override
   void initState() {
@@ -92,14 +97,29 @@ class _ProfileOnboardingDialogState extends State<_ProfileOnboardingDialog> {
       text: (p['hostel'] ?? p['office_hours'] ?? '').toString(),
     );
 
-    if (p['level'] != null && ['100', '200', '300', '400'].contains(p['level'])) {
+    if (p['level'] != null &&
+        ['100', '200', '300', '400'].contains(p['level'].toString())) {
       _selectedLevel = p['level'].toString();
     }
-    if (p['gender'] != null && p['gender'].toString().isNotEmpty) {
-      _selectedGender = p['gender'].toString();
+
+    final rawGender = (p['gender'] ?? '').toString().trim().toLowerCase();
+    if (rawGender == 'female') {
+      _selectedGender = 'Female';
+    } else if (rawGender == 'male') {
+      _selectedGender = 'Male';
     }
-    if (p['academic_title'] != null && p['academic_title'].toString().isNotEmpty) {
-      _selectedAcademicTitle = p['academic_title'].toString();
+
+    const validTitles = [
+      'Head of Department (EEE)',
+      'Professor',
+      'Associate Professor',
+      'Senior Lecturer',
+      'Lecturer',
+      'Assistant Lecturer',
+    ];
+    final rawTitle = (p['academic_title'] ?? '').toString().trim();
+    if (validTitles.contains(rawTitle)) {
+      _selectedAcademicTitle = rawTitle;
     } else if (_isHod) {
       _selectedAcademicTitle = 'Head of Department (EEE)';
     }
@@ -108,7 +128,7 @@ class _ProfileOnboardingDialogState extends State<_ProfileOnboardingDialog> {
   Future<void> _pickDateOfBirth() async {
     final picked = await showDatePicker(
       context: context,
-      initialDate: DateTime(2004, 1, 1),
+      initialDate: DateTime(2005, 1, 1),
       firstDate: DateTime(1950),
       lastDate: DateTime.now(),
     );
@@ -226,7 +246,7 @@ class _ProfileOnboardingDialogState extends State<_ProfileOnboardingDialog> {
                         ),
                         const SizedBox(height: 2),
                         const Text(
-                          'AES-256-GCM Encrypted Personal Vault',
+                          'AES-256-GCM Vault & Know Your People Sync',
                           style: TextStyle(
                             color: EleesaColors.electricCyan,
                             fontSize: 11.5,
@@ -339,8 +359,9 @@ class _ProfileOnboardingDialogState extends State<_ProfileOnboardingDialog> {
                               readOnly: true,
                               onTap: _pickDateOfBirth,
                               decoration: InputDecoration(
-                                labelText: 'Date of Birth 🔒',
+                                labelText: 'Date of Birth (Encrypted)',
                                 hintText: 'YYYY-MM-DD',
+                                prefixIcon: const Icon(Icons.lock_outline, size: 18),
                                 border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(12),
                                 ),
@@ -356,7 +377,8 @@ class _ProfileOnboardingDialogState extends State<_ProfileOnboardingDialog> {
                         controller: _phoneCtrl,
                         keyboardType: TextInputType.phone,
                         decoration: InputDecoration(
-                          labelText: 'Personal Phone Number 🔒',
+                          labelText: 'Personal Phone Number (Encrypted)',
+                          prefixIcon: const Icon(Icons.lock_outline, size: 18),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
@@ -408,7 +430,7 @@ class _ProfileOnboardingDialogState extends State<_ProfileOnboardingDialog> {
                         controller: _hostelOrOfficeHoursCtrl,
                         decoration: InputDecoration(
                           labelText: _isStudent
-                              ? 'Hostel / Hall of Residence 🔒'
+                              ? 'Hostel / Hall of Residence (Encrypted)'
                               : 'Office Room & Consultation Hours',
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
@@ -421,8 +443,8 @@ class _ProfileOnboardingDialogState extends State<_ProfileOnboardingDialog> {
                         keyboardType: TextInputType.phone,
                         decoration: InputDecoration(
                           labelText: _isStudent
-                              ? 'Guardian Emergency Contact 🔒'
-                              : 'Office / Emergency Line 🔒',
+                              ? 'Guardian Emergency Contact (Encrypted)'
+                              : 'Office / Emergency Line (Encrypted)',
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),

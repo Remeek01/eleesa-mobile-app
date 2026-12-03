@@ -11,6 +11,7 @@ class ProfileScreen extends StatefulWidget {
   final String fullName;
   final String roleKey;
   final bool embedded;
+  final ValueChanged<String>? onAvatarUpdated;
 
   const ProfileScreen({
     super.key,
@@ -18,6 +19,7 @@ class ProfileScreen extends StatefulWidget {
     required this.fullName,
     required this.roleKey,
     this.embedded = false,
+    this.onAvatarUpdated,
   });
 
   @override
@@ -387,6 +389,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 );
                                 if (mounted) {
                                   setState(() => _avatarData = saved);
+                                  widget.onAvatarUpdated?.call(saved);
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
                                       backgroundColor: palette.isDark
@@ -551,7 +554,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String _sensitiveVal(dynamic raw) {
     final s = (raw ?? '').toString().trim();
     if (s.isEmpty) return 'Not set';
-    return _revealSensitive ? s : '••••••••••';
+    return _revealSensitive ? s : '\u2022' * 10;
   }
 
   @override
@@ -643,7 +646,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: Text(
-                                    'AES-256-GCM • ${widget.roleKey.toUpperCase()}',
+                                    'AES-256-GCM \u2022 ${widget.roleKey.toUpperCase()}',
                                     style: TextStyle(
                                       color: palette.accent,
                                       fontSize: 10.5,

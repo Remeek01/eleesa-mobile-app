@@ -38,7 +38,7 @@ class _Grid3dLabScreenState extends State<Grid3dLabScreen> {
     _MachineSpec(
       key: 'transformer',
       title: '33/11 kV Power Transformer',
-      subtitle: 'ONAN Oil-Immersed • Dyn11 Vector Group',
+      subtitle: 'ONAN Oil-Immersed \u2022 Dyn11 Vector Group',
       glbAssetPath: 'assets/models/transformer_33_11kv.glb',
       ratedKva: 5000,
       primaryKv: 33.0,
@@ -47,7 +47,7 @@ class _Grid3dLabScreenState extends State<Grid3dLabScreen> {
     _MachineSpec(
       key: 'motor',
       title: '3-Phase Squirrel-Cage Motor',
-      subtitle: '415 V • 50 Hz • 4-Pole Stator & Rotor',
+      subtitle: '415 V \u2022 50 Hz \u2022 4-Pole Stator & Rotor',
       glbAssetPath: 'assets/models/induction_motor_3ph.glb',
       ratedKva: 250,
       primaryKv: 0.415,
@@ -264,7 +264,7 @@ class _Grid3dLabScreenState extends State<Grid3dLabScreen> {
                                   _metricBadge(
                                     p,
                                     'HOT-SPOT',
-                                    '$hotSpotTemp °C',
+                                    '$hotSpotTemp \u00B0C',
                                     alert: isOverload,
                                   ),
                                 ],

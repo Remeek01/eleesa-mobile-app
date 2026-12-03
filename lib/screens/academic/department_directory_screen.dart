@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../services/academic_service.dart';
 import '../../services/profile_service.dart';
 import '../../theme/theme_controller.dart';
+import '../../widgets/eleesa_avatar.dart';
 
 typedef JsonMap = Map<String, dynamic>;
 typedef JsonMapList = List<JsonMap>;
@@ -9,7 +10,7 @@ typedef JsonMapList = List<JsonMap>;
 class DepartmentDirectoryScreen extends StatefulWidget {
   final String email;
   final String roleKey;
-  final int initialTab; // 0 = About Dept, 1 = Staff Directory
+  final int initialTab;
 
   const DepartmentDirectoryScreen({
     super.key,
@@ -32,8 +33,12 @@ class _DepartmentDirectoryScreenState extends State<DepartmentDirectoryScreen> {
   JsonMapList _programs = [];
   JsonMapList _staff = [];
 
-  bool get _isHod => widget.roleKey == 'hod_admin';
-  bool get _isStaff => widget.roleKey == 'lecturer' || _isHod;
+  bool get _isHod {
+    final r = widget.roleKey.toLowerCase();
+    return r == 'hod_admin' || r == 'hodadmin' || r == 'hod';
+  }
+
+  bool get _isStaff => widget.roleKey.toLowerCase() == 'lecturer' || _isHod;
 
   @override
   void initState() {
@@ -70,7 +75,10 @@ class _DepartmentDirectoryScreenState extends State<DepartmentDirectoryScreen> {
       final rawDept = ov['department'];
 
       setState(() {
-        _dept = rawDept is Map ? JsonMap.from(rawDept) : aboutFallback;
+        _dept = rawDept is Map &&
+                (rawDept['department_name'] ?? '').toString().isNotEmpty
+            ? JsonMap.from(rawDept)
+            : aboutFallback;
         _programs = _parseMapList(aboutFallback['programs']);
         _staff = _parseMapList(pub['staff']);
       });
@@ -174,16 +182,38 @@ class _DepartmentDirectoryScreenState extends State<DepartmentDirectoryScreen> {
       return '\u2022 ${pr['title'] ?? ''} ($tracksStr)';
     }).join('\n\n');
 
+    final presMsg = (_dept['president_message'] ?? '').toString().trim();
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (_isHod)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: FilledButton.icon(
+              onPressed: () => _openDeptEditor(p),
+              icon: const Icon(Icons.edit_document, size: 18),
+              label: const Text(
+                'HoD: Edit Department Profile & Visitor Portal',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+              ),
+              style: FilledButton.styleFrom(
+                backgroundColor: p.accent,
+                foregroundColor: const Color(0xFF061018),
+                padding: const EdgeInsets.symmetric(vertical: 13),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ),
         _card(
           p,
           'DEPARTMENT OVERVIEW',
           (_dept['department_name'] ??
                   'Department of Electrical & Electronic Engineering')
               .toString(),
-          '${_dept['institution'] ?? ''}\n\n${_dept['history'] ?? ''}',
+          '${_dept['institution'] ?? ''}\n${(_dept['association_name'] ?? _dept['association'] ?? '').toString()}\n\n${_dept['history'] ?? ''}',
         ),
         const SizedBox(height: 12),
         _card(
@@ -192,6 +222,15 @@ class _DepartmentDirectoryScreenState extends State<DepartmentDirectoryScreen> {
           'From the Office of the HoD',
           (_dept['hod_message'] ?? '').toString(),
         ),
+        if (presMsg.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _card(
+            p,
+            'ELEESA PRESIDENT MESSAGE',
+            'Student Leadership Address',
+            presMsg,
+          ),
+        ],
         const SizedBox(height: 12),
         _card(
           p,
@@ -251,10 +290,14 @@ class _DepartmentDirectoryScreenState extends State<DepartmentDirectoryScreen> {
           )
         else
           ..._staff.map((s) {
-            final isHod = s['role'] == 'hod_admin';
+            final roleStr = (s['role'] ?? '').toString().toLowerCase();
+            final isHod = roleStr == 'hod_admin' ||
+                roleStr == 'hodadmin' ||
+                roleStr == 'hod';
             final color =
                 isHod ? const Color(0xFF10B981) : const Color(0xFFF59E0B);
             final name = (s['full_name'] ?? 'Faculty').toString();
+            final avatarData = (s['avatar_data'] ?? '').toString();
             return Container(
               margin: const EdgeInsets.only(bottom: 12),
               padding: const EdgeInsets.all(16),
@@ -268,17 +311,11 @@ class _DepartmentDirectoryScreenState extends State<DepartmentDirectoryScreen> {
                 children: [
                   Row(
                     children: [
-                      CircleAvatar(
-                        radius: 22,
-                        backgroundColor: color.withValues(alpha: 0.2),
-                        child: Text(
-                          name.isNotEmpty ? name[0].toUpperCase() : 'F',
-                          style: TextStyle(
-                            color: color,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 18,
-                          ),
-                        ),
+                      EleesaAvatar(
+                        name: name,
+                        avatarData: avatarData,
+                        radius: 23,
+                        accentColor: color,
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -456,11 +493,20 @@ class _DepartmentDirectoryScreenState extends State<DepartmentDirectoryScreen> {
               'University of Mines and Technology (UMaT)')
           .toString(),
     );
+    final assocCtrl = TextEditingController(
+      text: (_dept['association_name'] ??
+              _dept['association'] ??
+              'Electrical & Electronic Engineering Students Association (ELEESA)')
+          .toString(),
+    );
     final histCtrl = TextEditingController(
       text: (_dept['history'] ?? '').toString(),
     );
     final hodCtrl = TextEditingController(
       text: (_dept['hod_message'] ?? '').toString(),
+    );
+    final presCtrl = TextEditingController(
+      text: (_dept['president_message'] ?? '').toString(),
     );
     final visCtrl = TextEditingController(
       text: (_dept['vision'] ?? '').toString(),
@@ -491,7 +537,7 @@ class _DepartmentDirectoryScreenState extends State<DepartmentDirectoryScreen> {
       ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) => FractionallySizedBox(
-          heightFactor: 0.88,
+          heightFactor: 0.9,
           child: Padding(
             padding: EdgeInsets.fromLTRB(
               18,
@@ -518,6 +564,7 @@ class _DepartmentDirectoryScreenState extends State<DepartmentDirectoryScreen> {
                       children: [
                         _editorField(p, nameCtrl, 'Department Name'),
                         _editorField(p, instCtrl, 'Institution'),
+                        _editorField(p, assocCtrl, 'Student Association Name'),
                         _editorField(
                           p,
                           histCtrl,
@@ -529,6 +576,12 @@ class _DepartmentDirectoryScreenState extends State<DepartmentDirectoryScreen> {
                           hodCtrl,
                           'HoD Welcome Message',
                           maxLines: 3,
+                        ),
+                        _editorField(
+                          p,
+                          presCtrl,
+                          'ELEESA President Message (Optional)',
+                          maxLines: 2,
                         ),
                         _editorField(
                           p,
@@ -571,8 +624,10 @@ class _DepartmentDirectoryScreenState extends State<DepartmentDirectoryScreen> {
                               'requester_email': widget.email,
                               'department_name': nameCtrl.text.trim(),
                               'institution': instCtrl.text.trim(),
+                              'association_name': assocCtrl.text.trim(),
                               'history': histCtrl.text.trim(),
                               'hod_message': hodCtrl.text.trim(),
+                              'president_message': presCtrl.text.trim(),
                               'vision': visCtrl.text.trim(),
                               'mission': misCtrl.text.trim(),
                               'location': locCtrl.text.trim(),
@@ -586,7 +641,7 @@ class _DepartmentDirectoryScreenState extends State<DepartmentDirectoryScreen> {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
                                   content: Text(
-                                    'Department info updated for students and visitors!',
+                                    'Department info synced across Student, Lecturer, HoD & Visitor portals!',
                                   ),
                                 ),
                               );
@@ -653,83 +708,124 @@ class _DepartmentDirectoryScreenState extends State<DepartmentDirectoryScreen> {
     final resCtrl = TextEditingController(
       text: (me['research_interests'] ?? '').toString(),
     );
+    bool saving = false;
 
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: p.surface,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          18,
-          18,
-          18,
-          MediaQuery.of(ctx).viewInsets.bottom + 20,
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'UPDATE FACULTY DIRECTORY CARD',
-                style: TextStyle(
-                  color: p.accent,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 11,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            18,
+            18,
+            18,
+            MediaQuery.of(ctx).viewInsets.bottom + 20,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'UPDATE FACULTY DIRECTORY CARD',
+                  style: TextStyle(
+                    color: p.accent,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 11,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: locCtrl,
-                style: TextStyle(color: p.textPrimary),
-                decoration: const InputDecoration(labelText: 'Office Location'),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: hrsCtrl,
-                style: TextStyle(color: p.textPrimary),
-                decoration:
-                    const InputDecoration(labelText: 'Consultation Hours'),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: coursesCtrl,
-                style: TextStyle(color: p.textPrimary),
-                decoration: const InputDecoration(
-                  labelText: 'Courses Taught (e.g., EL 351, EL 454)',
+                const SizedBox(height: 10),
+                TextField(
+                  controller: locCtrl,
+                  style: TextStyle(color: p.textPrimary),
+                  decoration:
+                      const InputDecoration(labelText: 'Office Location'),
                 ),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: resCtrl,
-                maxLines: 2,
-                style: TextStyle(color: p.textPrimary),
-                decoration:
-                    const InputDecoration(labelText: 'Research Interests'),
-              ),
-              const SizedBox(height: 14),
-              FilledButton(
-                onPressed: () async {
-                  await _academicService.updateStaffProfile({
-                    'requester_email': widget.email,
-                    'office_location': locCtrl.text,
-                    'office_hours': hrsCtrl.text,
-                    'courses_taught': coursesCtrl.text,
-                    'research_interests': resCtrl.text,
-                  });
-                  if (ctx.mounted) Navigator.pop(ctx);
-                  await _loadData();
-                },
-                style: FilledButton.styleFrom(
-                  backgroundColor: p.accent,
-                  foregroundColor: const Color(0xFF061018),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: hrsCtrl,
+                  style: TextStyle(color: p.textPrimary),
+                  decoration:
+                      const InputDecoration(labelText: 'Consultation Hours'),
                 ),
-                child: const Text(
-                  'Save Faculty Card',
-                  style: TextStyle(fontWeight: FontWeight.bold),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: coursesCtrl,
+                  style: TextStyle(color: p.textPrimary),
+                  decoration: const InputDecoration(
+                    labelText: 'Courses Taught (e.g., EL 351, EL 454)',
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 8),
+                TextField(
+                  controller: resCtrl,
+                  maxLines: 2,
+                  style: TextStyle(color: p.textPrimary),
+                  decoration:
+                      const InputDecoration(labelText: 'Research Interests'),
+                ),
+                const SizedBox(height: 14),
+                FilledButton(
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          setSheetState(() => saving = true);
+                          try {
+                            await _academicService.updateStaffProfile({
+                              'requester_email': widget.email,
+                              'office_location': locCtrl.text,
+                              'office_hours': hrsCtrl.text,
+                              'courses_taught': coursesCtrl.text,
+                              'research_interests': resCtrl.text,
+                            });
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            await _loadData();
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Faculty directory card updated!',
+                                  ),
+                                ),
+                              );
+                            }
+                          } catch (e) {
+                            setSheetState(() => saving = false);
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    e
+                                        .toString()
+                                        .replaceFirst('Exception: ', ''),
+                                  ),
+                                  backgroundColor: Colors.red.shade700,
+                                ),
+                              );
+                            }
+                          }
+                        },
+                  style: FilledButton.styleFrom(
+                    backgroundColor: p.accent,
+                    foregroundColor: const Color(0xFF061018),
+                  ),
+                  child: saving
+                      ? const SizedBox(
+                          height: 18,
+                          width: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Color(0xFF061018),
+                          ),
+                        )
+                      : const Text(
+                          'Save Faculty Card',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

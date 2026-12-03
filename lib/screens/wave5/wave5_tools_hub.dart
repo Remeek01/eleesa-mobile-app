@@ -106,11 +106,13 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
     }
   }
 
-  void _snack(String msg, EleesaPalette p) {
+  void _snack(String msg, EleesaPalette p, {bool isError = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        backgroundColor: p.isDark ? const Color(0xFF1E293B) : const Color(0xFF0F172A),
+        backgroundColor: isError
+            ? const Color(0xFFDC2626)
+            : (p.isDark ? const Color(0xFF1E293B) : const Color(0xFF0F172A)),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         content: Text(msg, style: const TextStyle(color: Colors.white)),
@@ -280,7 +282,7 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Credits: ${totalCredits.toStringAsFixed(0)} • Weighted Sum: ${weightedMarks.toStringAsFixed(1)}',
+                      'Credits: ${totalCredits.toStringAsFixed(0)} \u2022 Weighted Sum: ${weightedMarks.toStringAsFixed(1)}',
                       style: TextStyle(color: p.textSecondary, fontSize: 12),
                     ),
                   ],
@@ -313,7 +315,7 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
                           ),
                         ),
                         Text(
-                          'Formula: Σ(Mark % × Credits) ÷ ΣCredits',
+                          'Formula: \u03A3(Mark % \u00D7 Credits) \u00F7 \u03A3Credits',
                           style: TextStyle(color: p.textSecondary, fontSize: 11.5),
                         ),
                       ],
@@ -416,7 +418,7 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
                           ),
                         ),
                         Text(
-                          'Balanced 3φ line-to-line power triangle (S = √3 · V_L · I_L)',
+                          'Balanced 3\u03C6 line-to-line power triangle (S = \u221A3 \u00B7 V_L \u00B7 I_L)',
                           style: TextStyle(color: p.textSecondary, fontSize: 11.5),
                         ),
                       ],
@@ -507,28 +509,28 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
     final forms = [
       (
         'Industrial Attachment Introductory Letter Request',
-        'UMaT EEE / Attachment Office • Required for ECG, GRIDCo, VRA & Mine placements',
+        'UMaT EEE / Attachment Office \u2022 Required for ECG, GRIDCo, VRA & Mine placements',
         'https://umat.edu.gh/eee/forms/attachment-letter',
         Icons.engineering_rounded,
         const Color(0xFF0284C7),
       ),
       (
         'Laboratory Safety & Equipment Sign-Off Form',
-        'Power, Machines, Electronics, Control & Telecom Labs • Mandatory PPE checklist',
+        'Power, Machines, Electronics, Control & Telecom Labs \u2022 Mandatory PPE checklist',
         'https://umat.edu.gh/eee/forms/lab-clearance',
         Icons.health_and_safety_rounded,
         emerald,
       ),
       (
         'Final-Year Capstone Project Proposal Template',
-        'Level 400 • Problem statement, block diagram, methodology & supervisor sign-off',
+        'Level 400 \u2022 Problem statement, block diagram, methodology & supervisor sign-off',
         'https://umat.edu.gh/eee/forms/project-proposal',
         Icons.architecture_rounded,
         const Color(0xFFD97706),
       ),
       (
         'Course Registration & Add/Drop Slip',
-        'Academic Registry / Departmental Advisor • Semester 1 & 2 verification',
+        'Academic Registry / Departmental Advisor \u2022 Semester 1 & 2 verification',
         'https://umat.edu.gh/eee/forms/course-registration',
         Icons.assignment_turned_in_rounded,
         const Color(0xFF7C3AED),
@@ -644,7 +646,7 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
               ),
               const SizedBox(height: 8),
               Text(
-                'By ${t['submitted_by']} (${t['sender_role']} • Lvl ${t['sender_level']})',
+                'By ${t['submitted_by']} (${t['sender_role']} \u2022 Lvl ${t['sender_level']})',
                 style: TextStyle(color: p.textSecondary, fontSize: 11.5),
               ),
             ],
@@ -721,20 +723,27 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
             onPressed: () async {
               if (subjCtrl.text.trim().isEmpty || msgCtrl.text.trim().isEmpty) return;
               Navigator.pop(ctx);
-              await http.post(
-                Uri.parse('$_baseUrl/api/wave5/feedback'),
-                headers: {'Content-Type': 'application/json'},
-                body: jsonEncode({
-                  'category': category,
-                  'subject': subjCtrl.text.trim(),
-                  'message': msgCtrl.text.trim(),
-                  'submitted_by': widget.userName,
-                  'sender_role': widget.userRole,
-                  'sender_level': widget.userLevel,
-                }),
-              );
-              _snack('Ticket logged to ELEESA Help Desk!', p);
-              _loadTickets();
+              try {
+                final res = await http.post(
+                  Uri.parse('$_baseUrl/api/wave5/feedback'),
+                  headers: {'Content-Type': 'application/json'},
+                  body: jsonEncode({
+                    'category': category,
+                    'subject': subjCtrl.text.trim(),
+                    'message': msgCtrl.text.trim(),
+                    'submitted_by': widget.userName,
+                    'sender_role': widget.userRole,
+                    'sender_level': widget.userLevel,
+                  }),
+                );
+                if (res.statusCode >= 400) {
+                  throw Exception('Server returned ${res.statusCode}');
+                }
+                _snack('Ticket logged to ELEESA Help Desk!', p);
+                _loadTickets();
+              } catch (e) {
+                _snack('Could not submit ticket: $e', p, isError: true);
+              }
             },
             child: const Text('Submit Ticket', style: TextStyle(fontWeight: FontWeight.w700)),
           ),
