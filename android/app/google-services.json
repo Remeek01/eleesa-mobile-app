@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "555137150060",
+    "project_id": "eleesa-umat",
+    "storage_bucket": "eleesa-umat.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:555137150060:android:1cd69f01dd9a50a5bffc49",
+        "android_client_info": {
+          "package_name": "com.android.application"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAmnk-ORrY6A_beP1MdZc4Vo160vYIoAfg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:555137150060:android:ce832efd5ef4e626bffc49",
+        "android_client_info": {
+          "package_name": "com.eleesa.eleesa_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAmnk-ORrY6A_beP1MdZc4Vo160vYIoAfg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

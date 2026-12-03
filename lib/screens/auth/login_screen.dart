@@ -1,6 +1,7 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../services/auth_service.dart';
+import '../../services/notification_service.dart';
 import '../../theme/theme_controller.dart';
 import '../../widgets/electric_glass_nav.dart';
 import '../announcements_screen.dart';
@@ -34,6 +35,16 @@ class _LoginScreenState extends State<LoginScreen> {
         email: _emailController.text,
         password: _passwordController.text,
       );
+
+      // Subscribe device to role & level FCM notification topics
+      try {
+        await NotificationService.syncTopics(
+          roleKey: user.role.name,
+          level: user.level.toString(),
+        );
+      } catch (e) {
+        debugPrint('FCM topic sync skipped: $e');
+      }
 
       if (!mounted) return;
       Navigator.pushReplacement(

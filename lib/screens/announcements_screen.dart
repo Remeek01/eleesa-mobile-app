@@ -41,6 +41,16 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
     'Urgent',
   ];
 
+  static const List<(String value, String label)> _audiences = [
+    ('all_users', 'Everyone (All)'),
+    ('lecturers', 'Lecturers Only'),
+    ('students', 'Students Only'),
+    ('level_100', 'Level 100'),
+    ('level_200', 'Level 200'),
+    ('level_300', 'Level 300'),
+    ('level_400', 'Level 400'),
+  ];
+
   bool get _canPublish {
     final r = widget.userRole.toLowerCase().trim();
     return r == 'executive' ||
@@ -176,6 +186,7 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
     final contentCtrl = TextEditingController();
     final eventDateCtrl = TextEditingController();
     String chosenCategory = 'Academic';
+    String chosenAudience = 'all_users';
     bool submitting = false;
 
     showModalBottomSheet<void>(
@@ -338,6 +349,44 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                               }).toList(),
                             ),
                             const SizedBox(height: 12),
+                            Text(
+                              'NOTIFY AUDIENCE',
+                              style: TextStyle(
+                                color: p.accent,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1.1,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: _audiences.map((aud) {
+                                final (value, label) = aud;
+                                final selected = chosenAudience == value;
+                                return ChoiceChip(
+                                  label: Text(label),
+                                  selected: selected,
+                                  selectedColor:
+                                      p.accent.withValues(alpha: 0.22),
+                                  backgroundColor: p.canvas,
+                                  side: BorderSide(
+                                    color: selected ? p.accent : p.border,
+                                  ),
+                                  labelStyle: TextStyle(
+                                    color:
+                                        selected ? p.accent : p.textSecondary,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                  ),
+                                  onSelected: (_) => setSheetState(
+                                    () => chosenAudience = value,
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                            const SizedBox(height: 12),
                             TextFormField(
                               controller: eventDateCtrl,
                               readOnly: true,
@@ -443,6 +492,7 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                                     authorName: widget.userName,
                                     authorRole: widget.userRole,
                                     eventDate: eventDateCtrl.text,
+                                    targetAudience: chosenAudience,
                                   );
 
                                   if (!mounted) return;
@@ -454,7 +504,7 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                                       .showSnackBar(
                                     const SnackBar(
                                       content: Text(
-                                        'Notice published live to ELEESA Hub!',
+                                        'Notice published & push notification sent!',
                                       ),
                                     ),
                                   );

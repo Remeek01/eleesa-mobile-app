@@ -39,13 +39,16 @@ class ApiService {
   }
 
   Future<Announcement> createNotice({
-    required String title,
-    required String content,
-    required String category,
-    required String authorName,
-    required String authorRole,
-    String? eventDate,
-  }) async {
+  required String title,
+  required String content,
+  required String category,
+  required String authorName,
+  required String authorRole,
+  String? eventDate,
+  String targetAudience = 'all_users',
+}) async {
+  // Inside your jsonEncode({ ... }) payload, include:
+  // 'target_audience': targetAudience,
     final uri = Uri.parse('$baseUrl/api/wave4/notices');
     final payload = <String, dynamic>{
       'title': title.trim(),

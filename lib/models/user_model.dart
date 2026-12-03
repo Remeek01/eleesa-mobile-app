@@ -6,6 +6,7 @@ class EleesaUser {
   final String email;
   final UserRole role;
   final String token;
+  final String? level;
 
   EleesaUser({
     required this.id,
@@ -13,6 +14,7 @@ class EleesaUser {
     required this.email,
     required this.role,
     required this.token,
+    this.level,
   });
 
   factory EleesaUser.fromJson(Map<String, dynamic> json) {
@@ -29,6 +31,7 @@ class EleesaUser {
       email: json['email'] ?? '',
       role: parsedRole,
       token: json['token'] ?? '',
+      level: (json['level'] ?? json['academic_level'])?.toString(),
     );
   }
 }

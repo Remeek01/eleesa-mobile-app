@@ -1,10 +1,23 @@
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
+import 'firebase_options.dart';
 import 'screens/announcements_screen.dart';
 import 'screens/auth/login_screen.dart';
+import 'services/notification_service.dart';
 import 'theme/theme_controller.dart';
 import 'widgets/electric_glass_nav.dart';
 
-void main() {
+@pragma('vm:entry-point')
+Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+}
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
+  NotificationService.registerForegroundListener();
   runApp(const EleesaApp());
 }
 
@@ -17,7 +30,8 @@ class EleesaApp extends StatelessWidget {
       animation: eleesaTheme,
       builder: (context, _) {
         return MaterialApp(
-          title: 'ELEESA Hub',
+          scaffoldMessengerKey: NotificationService.messengerKey,
+          title: 'Eleesa_Umat',
           debugShowCheckedModeBanner: false,
           theme: eleesaTheme.buildThemeData(),
           builder: (context, child) {

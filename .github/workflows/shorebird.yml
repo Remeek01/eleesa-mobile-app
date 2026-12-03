@@ -36,7 +36,7 @@ jobs:
           --release-version=latest
           --allow-asset-diffs
           --allow-native-diffs
-
+          shorebird patch --platforms=android --track=stable --release-version=latest --allow-asset-diffs --allow-native-diffs -- --no-tree-shake-icons
   patch-ios:
     name: Patch iOS (Stable)
     runs-on: macos-latest
@@ -58,3 +58,4 @@ jobs:
           --allow-asset-diffs
           --allow-native-diffs
           -- --no-codesign
+          shorebird patch --platforms=ios --track=stable --release-version=latest --allow-asset-diffs --allow-native-diffs -- --no-codesign --no-tree-shake-icons
