@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../services/profile_service.dart';
+import '../../widgets/shorebird_patch_badge.dart';
 import '../../theme/theme_controller.dart';
 import '../../widgets/profile_onboarding_dialog.dart';
 
@@ -823,27 +824,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                       _tile(
                         palette,
-                        icon: Icons.person_outline_rounded,
-                        badgeColor: violet,
-                        label: 'Gender',
-                        value: _val(p['gender']),
-                      ),
-                      _tile(
-                        palette,
-                        icon: Icons.cake_rounded,
-                        badgeColor: amber,
-                        label: 'Date of Birth (Encrypted)',
-                        value: _sensitiveVal(p['dob']),
-                      ),
-                      _tile(
-                        palette,
-                        icon: Icons.phone_android_rounded,
-                        badgeColor: emerald,
-                        label: 'Phone Number (Encrypted)',
-                        value: _sensitiveVal(p['phone']),
-                      ),
-                      _tile(
-                        palette,
                         icon: Icons.call_rounded,
                         badgeColor: coral,
                         label: 'Office Line (Encrypted)',
@@ -872,6 +852,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                       ),
                     ),
+                    const SizedBox(height: 16),
+                    const Center(child: ShorebirdPatchBadge()),
                   ],
                 ),
               );
