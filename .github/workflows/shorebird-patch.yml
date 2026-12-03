@@ -1,56 +1,49 @@
-﻿name: Shorebird OTA Patch (Android & iOS)
+name: Shorebird Patch
 
 on:
-  push:
-    branches:
-      - main
-    paths-ignore:
-      - 'backend/**'
-      - '**.md'
   workflow_dispatch:
-
-env:
-  SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
+  push:
+    branches: [ main ]
 
 jobs:
   patch-android:
-    name: Patch Android (Stable)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Java 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '21'
-
-      - name: Set up Shorebird
+      - name: Setup Shorebird
         uses: shorebirdtech/setup-shorebird@v1
+        env:
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
 
       - name: Publish Android Shorebird Patch
         uses: shorebirdtech/shorebird-patch@v1
+        env:
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
         with:
           platform: android
           release-version: latest
           track: stable
-          args: --allow-asset-diffs
+          args: '--allow-asset-diffs --allow-native-diffs'
 
   patch-ios:
-    name: Patch iOS (Stable)
     runs-on: macos-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Shorebird
+      - name: Setup Shorebird
         uses: shorebirdtech/setup-shorebird@v1
+        env:
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
 
       - name: Publish iOS Shorebird Patch
         uses: shorebirdtech/shorebird-patch@v1
+        env:
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
         with:
           platform: ios
           release-version: latest
           track: stable
-          args: --allow-asset-diffs -- --no-codesign
+          args: '--allow-asset-diffs --allow-native-diffs -- --no-codesign'
