@@ -1,11 +1,13 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
-import 'package:screen_protector/screen_protector.dart';
 
 class SecurityService {
   static const _storage = FlutterSecureStorage();
   static final _localAuth = LocalAuthentication();
+  static const _screenShieldChannel =
+      MethodChannel('com.eleesa.eleesa_app/screen_shield');
 
   static Future<void> saveSessionToken(String token) =>
       _storage.write(key: 'eleesa_jwt_token', value: token);
@@ -18,14 +20,16 @@ class SecurityService {
   /// Blocks screenshots & blurs recent-apps preview on mobile
   static Future<void> enableScreenShield() async {
     if (kIsWeb) return;
-    await ScreenProtector.preventScreenshotOn();
-    await ScreenProtector.protectDataLeakageWithBlur();
+    try {
+      await _screenShieldChannel.invokeMethod<void>('enable');
+    } catch (_) {}
   }
 
   static Future<void> disableScreenShield() async {
     if (kIsWeb) return;
-    await ScreenProtector.preventScreenshotOff();
-    await ScreenProtector.protectDataLeakageWithBlurOff();
+    try {
+      await _screenShieldChannel.invokeMethod<void>('disable');
+    } catch (_) {}
   }
 
   /// Biometric / Device PIN gate for Study Locker & HoD actions

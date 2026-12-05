@@ -18,7 +18,6 @@ dependencies:
   http: ^1.6.0
   image_picker: ^1.2.4
   local_auth: ^3.0.2
-  screen_protector: ^1.5.3
   shorebird_code_push: ^2.0.7
   thermion_flutter: ^0.7.0
   vector_math: ^2.4.4
