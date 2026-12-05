@@ -14,29 +14,33 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_local_notifications: ^23.0.4
+  flutter_secure_storage: ^11.2.0
   http: ^1.6.0
   image_picker: ^1.2.4
+  local_auth: ^3.0.2
+  screen_protector: ^1.5.3
   shorebird_code_push: ^2.0.7
   thermion_flutter: ^0.7.0
   vector_math: ^2.4.4
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_launcher_icons: ^0.14.3
 
-# Must start at column 1 (0 spaces) — NOT indented under dev_dependencies
 flutter_launcher_icons:
   android: true
   ios: true
-  image_path: "assets/images/eleesa_logo.png"
-  min_sdk_android: 21
-  adaptive_icon_background: "#FFFFFF"
-  adaptive_icon_foreground: "assets/images/eleesa_logo.png"
-  remove_alpha_ios: true
+  image_path: "assets/images/eleesa_logo.png" # verify this matches your exact logo filename in assets/images/
+  web:
+    generate: true
+    image_path: "assets/images/eleesa_logo.png"
+    background_color: "#0A192F"
+    theme_color: "#0A192F"
 
 flutter:
   uses-material-design: true
   assets:
     - shorebird.yaml
     - assets/images/
-    # keep any other existing asset paths you already had here
+    - assets/models/

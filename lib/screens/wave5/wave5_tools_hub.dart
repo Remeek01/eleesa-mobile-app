@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import '../../theme/theme_controller.dart';
+import '../../widgets/content_owner_actions.dart';
 
 typedef W5Map = Map<String, dynamic>;
 
@@ -122,13 +123,25 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
 
   (String, Color) _umatHonoursClass(double cwa, bool isDark) {
     if (cwa >= 70.0) {
-      return ('First Class', isDark ? const Color(0xFF34D399) : const Color(0xFF059669));
+      return (
+        'First Class',
+        isDark ? const Color(0xFF34D399) : const Color(0xFF059669)
+      );
     } else if (cwa >= 60.0) {
-      return ('Second Class Upper', isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7));
+      return (
+        'Second Class Upper',
+        isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7)
+      );
     } else if (cwa >= 50.0) {
-      return ('Second Class Lower', isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706));
+      return (
+        'Second Class Lower',
+        isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706)
+      );
     } else if (cwa >= 40.0) {
-      return ('Pass', isDark ? const Color(0xFFFB923C) : const Color(0xFFEA580C));
+      return (
+        'Pass',
+        isDark ? const Color(0xFFFB923C) : const Color(0xFFEA580C)
+      );
     }
     return ('Fail', isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626));
   }
@@ -140,9 +153,12 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
       builder: (context, _) {
         final p = eleesaTheme.paletteForRole(widget.userRole);
         final accent = p.accent;
-        final emerald = p.isDark ? const Color(0xFF34D399) : const Color(0xFF059669);
-        final amber = p.isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706);
-        final violet = p.isDark ? const Color(0xFFA78BFA) : const Color(0xFF7C3AED);
+        final emerald =
+            p.isDark ? const Color(0xFF34D399) : const Color(0xFF059669);
+        final amber =
+            p.isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706);
+        final violet =
+            p.isDark ? const Color(0xFFA78BFA) : const Color(0xFF7C3AED);
 
         return Scaffold(
           backgroundColor: p.canvas,
@@ -172,11 +188,18 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
               indicatorWeight: 3,
               labelColor: accent,
               unselectedLabelColor: p.textSecondary,
-              labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              labelStyle:
+                  const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
               tabs: const [
-                Tab(icon: Icon(Icons.calculate_rounded, size: 19), text: 'CWA & Power'),
-                Tab(icon: Icon(Icons.description_rounded, size: 19), text: 'Forms'),
-                Tab(icon: Icon(Icons.support_agent_rounded, size: 19), text: 'Help Desk'),
+                Tab(
+                    icon: Icon(Icons.calculate_rounded, size: 19),
+                    text: 'CWA & Power'),
+                Tab(
+                    icon: Icon(Icons.description_rounded, size: 19),
+                    text: 'Forms'),
+                Tab(
+                    icon: Icon(Icons.support_agent_rounded, size: 19),
+                    text: 'Help Desk'),
               ],
             ),
           ),
@@ -185,7 +208,8 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
                   backgroundColor: violet,
                   foregroundColor: Colors.white,
                   icon: const Icon(Icons.add_comment_rounded),
-                  label: const Text('New Ticket', style: TextStyle(fontWeight: FontWeight.w700)),
+                  label: const Text('New Ticket',
+                      style: TextStyle(fontWeight: FontWeight.w700)),
                   onPressed: () => _openTicketDialog(p, violet),
                 )
               : null,
@@ -212,7 +236,8 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
     double weightedMarks = 0;
     for (final row in _courses) {
       final cr = double.tryParse(row.creditsCtrl.text.trim()) ?? 0;
-      final mark = (double.tryParse(row.markCtrl.text.trim()) ?? 0).clamp(0.0, 100.0);
+      final mark =
+          (double.tryParse(row.markCtrl.text.trim()) ?? 0).clamp(0.0, 100.0);
       if (cr > 0) {
         totalCredits += cr;
         weightedMarks += cr * mark;
@@ -223,10 +248,12 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
 
     final vLine = double.tryParse(_voltageCtrl.text.trim()) ?? 0;
     final iLine = double.tryParse(_currentCtrl.text.trim()) ?? 0;
-    final pfClamped = (double.tryParse(_pfCtrl.text.trim()) ?? 0.85).clamp(0.0, 1.0);
+    final pfClamped =
+        (double.tryParse(_pfCtrl.text.trim()) ?? 0.85).clamp(0.0, 1.0);
     final apparentS = math.sqrt(3) * vLine * iLine;
     final activeP = apparentS * pfClamped;
-    final reactiveQ = apparentS * math.sqrt((1.0 - pfClamped * pfClamped).clamp(0.0, 1.0));
+    final reactiveQ =
+        apparentS * math.sqrt((1.0 - pfClamped * pfClamped).clamp(0.0, 1.0));
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 40),
@@ -316,7 +343,8 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
                         ),
                         Text(
                           'Formula: \u03A3(Mark % \u00D7 Credits) \u00F7 \u03A3Credits',
-                          style: TextStyle(color: p.textSecondary, fontSize: 11.5),
+                          style:
+                              TextStyle(color: p.textSecondary, fontSize: 11.5),
                         ),
                       ],
                     ),
@@ -335,7 +363,10 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
                         child: TextField(
                           controller: row.codeCtrl,
                           onChanged: (_) => setState(() {}),
-                          style: TextStyle(color: p.textPrimary, fontSize: 13, fontWeight: FontWeight.w600),
+                          style: TextStyle(
+                              color: p.textPrimary,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600),
                           decoration: _deco(p, 'Course Code'),
                         ),
                       ),
@@ -346,7 +377,10 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
                           controller: row.creditsCtrl,
                           keyboardType: TextInputType.number,
                           onChanged: (_) => setState(() {}),
-                          style: TextStyle(color: p.textPrimary, fontSize: 13, fontWeight: FontWeight.w600),
+                          style: TextStyle(
+                              color: p.textPrimary,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600),
                           decoration: _deco(p, 'Credits'),
                         ),
                       ),
@@ -355,15 +389,20 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
                         flex: 2,
                         child: TextField(
                           controller: row.markCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
                           onChanged: (_) => setState(() {}),
-                          style: TextStyle(color: accent, fontSize: 13, fontWeight: FontWeight.w800),
+                          style: TextStyle(
+                              color: accent,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800),
                           decoration: _deco(p, 'Mark %'),
                         ),
                       ),
                       if (_courses.length > 1)
                         IconButton(
-                          icon: Icon(Icons.remove_circle_outline_rounded, color: p.textSecondary, size: 20),
+                          icon: Icon(Icons.remove_circle_outline_rounded,
+                              color: p.textSecondary, size: 20),
                           tooltip: 'Remove Course',
                           onPressed: () {
                             setState(() {
@@ -381,13 +420,16 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
                 style: OutlinedButton.styleFrom(
                   side: BorderSide(color: accent),
                   foregroundColor: accent,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10)),
                 ),
                 icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('Add Course Row', style: TextStyle(fontWeight: FontWeight.w700)),
+                label: const Text('Add Course Row',
+                    style: TextStyle(fontWeight: FontWeight.w700)),
                 onPressed: () {
                   setState(() {
-                    _courses.add(_Wave5CourseRow(code: 'EL 355', credits: '3', mark: '75'));
+                    _courses.add(_Wave5CourseRow(
+                        code: 'EL 355', credits: '3', mark: '75'));
                   });
                 },
               ),
@@ -419,7 +461,8 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
                         ),
                         Text(
                           'Balanced 3\u03C6 line-to-line power triangle (S = \u221A3 \u00B7 V_L \u00B7 I_L)',
-                          style: TextStyle(color: p.textSecondary, fontSize: 11.5),
+                          style:
+                              TextStyle(color: p.textSecondary, fontSize: 11.5),
                         ),
                       ],
                     ),
@@ -434,7 +477,10 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
                       controller: _voltageCtrl,
                       keyboardType: TextInputType.number,
                       onChanged: (_) => setState(() {}),
-                      style: TextStyle(color: p.textPrimary, fontSize: 13, fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                          color: p.textPrimary,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600),
                       decoration: _deco(p, 'V_Line (V)'),
                     ),
                   ),
@@ -444,7 +490,10 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
                       controller: _currentCtrl,
                       keyboardType: TextInputType.number,
                       onChanged: (_) => setState(() {}),
-                      style: TextStyle(color: p.textPrimary, fontSize: 13, fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                          color: p.textPrimary,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600),
                       decoration: _deco(p, 'I_Line (A)'),
                     ),
                   ),
@@ -452,9 +501,13 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
                   Expanded(
                     child: TextField(
                       controller: _pfCtrl,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
                       onChanged: (_) => setState(() {}),
-                      style: TextStyle(color: p.textPrimary, fontSize: 13, fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                          color: p.textPrimary,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600),
                       decoration: _deco(p, 'PF (0-1)'),
                     ),
                   ),
@@ -464,15 +517,24 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
               Row(
                 children: [
                   Expanded(
-                    child: _metricTile(p, 'Active (P)', '${(activeP / 1000).toStringAsFixed(2)} kW', emerald),
+                    child: _metricTile(p, 'Active (P)',
+                        '${(activeP / 1000).toStringAsFixed(2)} kW', emerald),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: _metricTile(p, 'Reactive (Q)', '${(reactiveQ / 1000).toStringAsFixed(2)} kVAR', amber),
+                    child: _metricTile(
+                        p,
+                        'Reactive (Q)',
+                        '${(reactiveQ / 1000).toStringAsFixed(2)} kVAR',
+                        amber),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: _metricTile(p, 'Apparent (S)', '${(apparentS / 1000).toStringAsFixed(2)} kVA', accent),
+                    child: _metricTile(
+                        p,
+                        'Apparent (S)',
+                        '${(apparentS / 1000).toStringAsFixed(2)} kVA',
+                        accent),
                   ),
                 ],
               ),
@@ -493,12 +555,17 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
       ),
       child: Column(
         children: [
-          Text(label, style: TextStyle(color: p.textSecondary, fontSize: 11, fontWeight: FontWeight.w600)),
+          Text(label,
+              style: TextStyle(
+                  color: p.textSecondary,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600)),
           const SizedBox(height: 3),
           Text(
             val,
             textAlign: TextAlign.center,
-            style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: 13),
+            style: TextStyle(
+                color: color, fontWeight: FontWeight.w800, fontSize: 13),
           ),
         ],
       ),
@@ -599,11 +666,15 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _iconBadge(Icons.support_agent_rounded, violet, size: 56, iconSize: 30),
+              _iconBadge(Icons.support_agent_rounded, violet,
+                  size: 56, iconSize: 30),
               const SizedBox(height: 12),
               Text(
                 'No Help Desk Tickets Yet',
-                style: TextStyle(color: p.textPrimary, fontSize: 16, fontWeight: FontWeight.w800),
+                style: TextStyle(
+                    color: p.textPrimary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 4),
               Text(
@@ -621,7 +692,8 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 90),
       children: _tickets.map((t) {
         final st = '${t['status']}';
-        final stColor = st == 'Resolved' ? emerald : (st == 'In Review' ? amber : accent);
+        final stColor =
+            st == 'Resolved' ? emerald : (st == 'In Review' ? amber : accent);
         return _card(
           p: p,
           child: Column(
@@ -632,12 +704,22 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
                   _badge('${t['category']}', violet),
                   const Spacer(),
                   _badge(st.toUpperCase(), stColor),
+                  ContentOwnerActions(
+                    canManage: _canManageTicket(t),
+                    itemLabel: 'ticket',
+                    iconColor: p.textSecondary,
+                    onEdit: () => _openEditTicketDialog(p, violet, t),
+                    onDelete: () => _deleteTicket(p, t['ticket_id']),
+                  ),
                 ],
               ),
               const SizedBox(height: 8),
               Text(
                 '${t['subject']}',
-                style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700, fontSize: 14.5),
+                style: TextStyle(
+                    color: p.textPrimary,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14.5),
               ),
               const SizedBox(height: 4),
               Text(
@@ -671,11 +753,15 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
         ),
         title: Row(
           children: [
-            _iconBadge(Icons.support_agent_rounded, violet, size: 36, iconSize: 20),
+            _iconBadge(Icons.support_agent_rounded, violet,
+                size: 36, iconSize: 20),
             const SizedBox(width: 10),
             Text(
               'Submit Help Desk Ticket',
-              style: TextStyle(color: p.textPrimary, fontSize: 16, fontWeight: FontWeight.w800),
+              style: TextStyle(
+                  color: p.textPrimary,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800),
             ),
           ],
         ),
@@ -686,9 +772,15 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
               DropdownButtonFormField<String>(
                 initialValue: category,
                 dropdownColor: p.surface,
-                style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
+                style: TextStyle(
+                    color: p.textPrimary, fontWeight: FontWeight.w600),
                 decoration: _deco(p, 'Category'),
-                items: ['Help Desk', 'Lab & Facility', 'Suggestion', 'Academic Query']
+                items: [
+                  'Help Desk',
+                  'Lab & Facility',
+                  'Suggestion',
+                  'Academic Query'
+                ]
                     .map((c) => DropdownMenuItem(value: c, child: Text(c)))
                     .toList(),
                 onChanged: (v) => category = v ?? category,
@@ -718,10 +810,13 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
             style: ElevatedButton.styleFrom(
               backgroundColor: violet,
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
             ),
             onPressed: () async {
-              if (subjCtrl.text.trim().isEmpty || msgCtrl.text.trim().isEmpty) return;
+              if (subjCtrl.text.trim().isEmpty || msgCtrl.text.trim().isEmpty) {
+                return;
+              }
               Navigator.pop(ctx);
               try {
                 final res = await http.post(
@@ -745,11 +840,162 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
                 _snack('Could not submit ticket: $e', p, isError: true);
               }
             },
-            child: const Text('Submit Ticket', style: TextStyle(fontWeight: FontWeight.w700)),
+            child: const Text('Submit Ticket',
+                style: TextStyle(fontWeight: FontWeight.w700)),
           ),
         ],
       ),
     );
+  }
+
+  bool _canManageTicket(W5Map t) {
+    final role = widget.userRole.toLowerCase().trim();
+    if (role == 'hod' ||
+        role == 'hod_admin' ||
+        role == 'hodadmin' ||
+        role == 'admin') {
+      return true;
+    }
+    final myName = widget.userName.trim().toLowerCase();
+    final ownerName = '${t['submitted_by'] ?? ''}'.trim().toLowerCase();
+    return myName.isNotEmpty && ownerName.isNotEmpty && myName == ownerName;
+  }
+
+  Future<void> _deleteTicket(EleesaPalette p, dynamic id) async {
+    try {
+      final res = await http.delete(
+        Uri.parse('$_baseUrl/api/wave5/feedback/$id'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'user_name': widget.userName,
+          'user_role': widget.userRole,
+        }),
+      );
+      if (res.statusCode >= 400) {
+        final data = jsonDecode(res.body);
+        _snack(data['message'] ?? 'Could not delete ticket.', p,
+            isError: true);
+        return;
+      }
+      _snack('Ticket deleted.', p);
+      _loadTickets();
+    } catch (e) {
+      _snack('Could not delete ticket: $e', p, isError: true);
+    }
+  }
+
+  Future<void> _openEditTicketDialog(
+      EleesaPalette p, Color violet, W5Map t) async {
+    final subjCtrl = TextEditingController(text: '${t['subject'] ?? ''}');
+    final msgCtrl = TextEditingController(text: '${t['message'] ?? ''}');
+    const categories = [
+      'Help Desk',
+      'Lab & Facility',
+      'Suggestion',
+      'Academic Query'
+    ];
+    String category = categories.contains('${t['category']}')
+        ? '${t['category']}'
+        : 'Help Desk';
+
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: p.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: p.border),
+          ),
+          title: Text(
+            'Edit Help Desk Ticket',
+            style: TextStyle(
+                color: p.textPrimary,
+                fontSize: 16,
+                fontWeight: FontWeight.w800),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: category,
+                  dropdownColor: p.surface,
+                  style: TextStyle(
+                      color: p.textPrimary, fontWeight: FontWeight.w600),
+                  decoration: _deco(p, 'Category'),
+                  items: categories
+                      .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                      .toList(),
+                  onChanged: (v) => category = v ?? category,
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: subjCtrl,
+                  style: TextStyle(color: p.textPrimary),
+                  decoration: _deco(p, 'Subject'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: msgCtrl,
+                  maxLines: 3,
+                  style: TextStyle(color: p.textPrimary),
+                  decoration: _deco(p, 'Message'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text('Cancel', style: TextStyle(color: p.textSecondary)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: violet,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
+              ),
+              onPressed: () async {
+                final nextSubject = subjCtrl.text.trim();
+                final nextMessage = msgCtrl.text.trim();
+                if (nextSubject.isEmpty || nextMessage.isEmpty) return;
+                Navigator.pop(ctx);
+                try {
+                  final res = await http.put(
+                    Uri.parse('$_baseUrl/api/wave5/feedback/${t['ticket_id']}'),
+                    headers: {'Content-Type': 'application/json'},
+                    body: jsonEncode({
+                      'category': category,
+                      'subject': nextSubject,
+                      'message': nextMessage,
+                      'user_name': widget.userName,
+                      'user_role': widget.userRole,
+                    }),
+                  );
+                  if (res.statusCode >= 400) {
+                    final data = jsonDecode(res.body);
+                    _snack(data['message'] ?? 'Could not update ticket.', p,
+                        isError: true);
+                    return;
+                  }
+                  _snack('Ticket updated.', p);
+                  _loadTickets();
+                } catch (e) {
+                  _snack('Could not update ticket: $e', p, isError: true);
+                }
+              },
+              child: const Text('Save Changes',
+                  style: TextStyle(fontWeight: FontWeight.w700)),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      subjCtrl.dispose();
+      msgCtrl.dispose();
+    }
   }
 
   InputDecoration _deco(EleesaPalette p, String label) {
@@ -810,7 +1056,8 @@ class _Wave5ToolsHubState extends State<Wave5ToolsHub>
       ),
       child: Text(
         text,
-        style: TextStyle(color: color, fontSize: 10.5, fontWeight: FontWeight.w800),
+        style:
+            TextStyle(color: color, fontSize: 10.5, fontWeight: FontWeight.w800),
       ),
     );
   }

@@ -1,10 +1,11 @@
 import 'dart:convert';
-import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import '../../theme/theme_controller.dart';
+import '../../widgets/full_screen_gallery_viewer.dart';
+import '../../widgets/content_owner_actions.dart';
 
 typedef JsonMap = Map<String, dynamic>;
 
@@ -55,6 +56,47 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
     'Safety & Apparel',
     'Student Services',
   ];
+
+  bool get _isHod {
+    final r = widget.userRole.toLowerCase().trim();
+    return r == 'hod' || r == 'hod_admin' || r == 'hodadmin';
+  }
+
+  bool _canModifyStoreItem(JsonMap item) {
+    if (_isHod) return true;
+    final seller = (item['seller_name'] ?? '').toString().toLowerCase().trim();
+    return seller.isNotEmpty &&
+        seller == widget.userName.toLowerCase().trim();
+  }
+
+  List<String> _extractItemImages(JsonMap item) {
+    final urls = <String>[];
+    final rawList = item['image_urls'];
+    if (rawList is List) {
+      for (final u in rawList) {
+        final s = u?.toString().trim() ?? '';
+        if (s.isNotEmpty && !s.startsWith('preset:')) urls.add(s);
+      }
+    } else if (rawList is String && rawList.trim().startsWith('[')) {
+      try {
+        final decoded = jsonDecode(rawList);
+        if (decoded is List) {
+          for (final u in decoded) {
+            final s = u?.toString().trim() ?? '';
+            if (s.isNotEmpty && !s.startsWith('preset:')) urls.add(s);
+          }
+        }
+      } catch (_) {}
+    }
+    if (urls.isEmpty) {
+      final fallback =
+          '${item['image_data'] ?? item['image_url'] ?? ''}'.trim();
+      if (fallback.isNotEmpty && !fallback.startsWith('preset:')) {
+        urls.add(fallback);
+      }
+    }
+    return urls.take(3).toList();
+  }
 
   @override
   void initState() {
@@ -134,6 +176,28 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
         _error = 'Community sync delayed: $e';
         _loading = false;
       });
+    }
+  }
+
+  Future<void> _deleteStoreItem(JsonMap item) async {
+    final id = item['id'];
+    if (id == null) return;
+    try {
+      final res = await http.delete(
+        Uri.parse('$_baseUrl/api/wave4/store/$id'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'seller_name': widget.userName,
+          'user_role': widget.userRole,
+        }),
+      );
+      if (res.statusCode >= 400) {
+        throw Exception('Server returned ${res.statusCode}');
+      }
+      _showSnack('Listing deleted.');
+      await _loadCommunityData();
+    } catch (e) {
+      _showSnack('Could not delete listing: $e', isError: true);
     }
   }
 
@@ -231,6 +295,7 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
     String name,
     Color badgeColor, {
     double radius = 24,
+    bool allowFullScreen = true,
   }) {
     final raw = '${person['avatar_data'] ?? person['avatar_url'] ?? ''}'.trim();
     final bytes = _decodeBase64Image(raw);
@@ -242,7 +307,7 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
     }
 
     final initial = name.isNotEmpty ? name[0].toUpperCase() : 'E';
-    return Container(
+    final avatarWidget = Container(
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
         shape: BoxShape.circle,
@@ -263,6 +328,21 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
               )
             : null,
       ),
+    );
+
+    if (!allowFullScreen || provider == null) return avatarWidget;
+
+    final fullSrc = raw.startsWith('data:image') || raw.startsWith('http')
+        ? raw
+        : 'data:image/jpeg;base64,$raw';
+
+    return GestureDetector(
+      onTap: () => FullScreenGalleryViewer.open(
+        context,
+        [fullSrc],
+        title: name,
+      ),
+      child: avatarWidget,
     );
   }
 
@@ -288,7 +368,9 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
 
   Color _cohortColor(String role, String level) {
     final r = role.toLowerCase();
-    if (r == 'hod_admin' || r == 'hodadmin') return EleesaIconColors.emerald;
+    if (r == 'hod_admin' || r == 'hodadmin' || r == 'hod') {
+      return EleesaIconColors.emerald;
+    }
     if (r == 'lecturer') return EleesaIconColors.amber;
     if (r == 'executive') return EleesaIconColors.violet;
     switch (level.trim()) {
@@ -307,11 +389,13 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
 
   String _roleLabel(String role, String level, String title) {
     final r = role.toLowerCase();
-    if (r == 'hod_admin' || r == 'hodadmin') return 'HOD • FACULTY';
+    if (r == 'hod_admin' || r == 'hodadmin' || r == 'hod') {
+      return 'HOD \u2022 FACULTY';
+    }
     if (r == 'lecturer') {
       return title.isNotEmpty ? title.toUpperCase() : 'LECTURER';
     }
-    if (r == 'executive') return 'EXEC • LVL $level';
+    if (r == 'executive') return 'EXEC \u2022 LVL $level';
     return 'LVL $level';
   }
 
@@ -494,8 +578,10 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
     final filtered = _people.where((person) {
       final role = '${person['role'] ?? 'student'}'.trim().toLowerCase();
       final lvl = '${person['level'] ?? '300'}'.trim();
-      final isStaff =
-          role == 'lecturer' || role == 'hod_admin' || role == 'hodadmin';
+      final isStaff = role == 'lecturer' ||
+          role == 'hod_admin' ||
+          role == 'hodadmin' ||
+          role == 'hod';
 
       if (_selectedCohort == 'STAFF') {
         if (!isStaff) return false;
@@ -740,8 +826,13 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
               ),
             ),
             const SizedBox(height: 16),
-            _buildSocialAvatar(person, name, badgeColor, radius: 44),
-            const SizedBox(height: 12),
+            _buildSocialAvatar(person, name, badgeColor, radius: 48),
+            const SizedBox(height: 6),
+            Text(
+              'Tap photo to zoom',
+              style: TextStyle(color: p.textSecondary, fontSize: 11),
+            ),
+            const SizedBox(height: 8),
             Text(
               name,
               textAlign: TextAlign.center,
@@ -831,7 +922,7 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
     );
   }
 
-  // ==================== 2. ELEESA MARKET (ONLINE SHOP GRID) ====================
+  // ==================== 2. ELEESA MARKET (UP TO 3 PHOTOS + FULLSCREEN ZOOM) ====================
   Widget _buildMarketTab(
     EleesaPalette p,
     Color accent,
@@ -891,7 +982,7 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
                         ),
                       ),
                       Text(
-                        'Upload photos of calculators, ESP32 kits, books & lab gear',
+                        'Upload up to 3 photos of calculators, ESP32 kits, books & lab gear',
                         style: TextStyle(
                           color: p.textSecondary,
                           fontSize: 11.5,
@@ -988,7 +1079,7 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
               color: emerald,
               title: 'No Shop Listings Yet',
               subtitle:
-                  'Tap "Sell Item" to snap/upload a photo of your engineering gear.',
+                  'Tap "Sell Item" to upload up to 3 photos of your engineering gear.',
             )
           else
             GridView.builder(
@@ -1009,8 +1100,8 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
                 final price = '${item['price_ghs'] ?? '0'}';
                 final condition = '${item['condition'] ?? 'Neatly Used'}';
                 final location = '${item['location'] ?? 'Tarkwa Campus'}';
-                final rawImg =
-                    '${item['image_data'] ?? item['image_url'] ?? ''}'.trim();
+                final images = _extractItemImages(item);
+                final primaryImg = images.isNotEmpty ? images.first : '';
 
                 return GestureDetector(
                   onTap: () => _openProductDetailSheet(
@@ -1036,7 +1127,8 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
-                              _buildProductImage(rawImg, catIcon, catColor, p),
+                              _buildProductImage(
+                                  primaryImg, catIcon, catColor, p),
                               Positioned(
                                 top: 8,
                                 left: 8,
@@ -1059,6 +1151,38 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
                                   ),
                                 ),
                               ),
+                              if (images.length > 1)
+                                Positioned(
+                                  bottom: 8,
+                                  right: 8,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          Colors.black.withValues(alpha: 0.75),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(Icons.photo_library_rounded,
+                                            size: 11, color: Colors.white),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          '${images.length}/3',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
                             ],
                           ),
                         ),
@@ -1070,13 +1194,31 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
                               crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Text(
-                                  'GHS $price',
-                                  style: TextStyle(
-                                    color: emerald,
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w900,
-                                  ),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        'GHS $price',
+                                        style: TextStyle(
+                                          color: emerald,
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w900,
+                                        ),
+                                      ),
+                                    ),
+                                    ContentOwnerActions(
+                                      canManage: _canModifyStoreItem(item),
+                                      iconColor: p.textSecondary,
+                                      itemLabel: 'store item',
+                                      onEdit: () => _openSellItemDialog(
+                                        p,
+                                        emerald,
+                                        accent,
+                                        existing: item,
+                                      ),
+                                      onDelete: () => _deleteStoreItem(item),
+                                    ),
+                                  ],
                                 ),
                                 Text(
                                   '${item['title'] ?? 'Engineering Item'}',
@@ -1140,7 +1282,10 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
     final sellerName = '${item['seller_name'] ?? 'ELEESA Student'}';
     final sellerContact = '${item['seller_contact'] ?? ''}'.trim();
     final sellerLevel = '${item['seller_level'] ?? '300'}';
-    final rawImg = '${item['image_data'] ?? item['image_url'] ?? ''}'.trim();
+    final title = '${item['title'] ?? 'Engineering Item'}';
+    final images = _extractItemImages(item);
+    final canModify = _canModifyStoreItem(item);
+    int activeSlide = 0;
 
     showModalBottomSheet<void>(
       context: context,
@@ -1149,136 +1294,262 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: p.textSecondary.withValues(alpha: 0.4),
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: SizedBox(
-                  height: 220,
-                  width: double.infinity,
-                  child: _buildProductImage(rawImg, catIcon, catColor, p),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  _pillBadge('${item['category'] ?? 'Market'}', catColor),
-                  const SizedBox(width: 8),
-                  _pillBadge(condition, EleesaIconColors.amber),
-                  const Spacer(),
-                  Text(
-                    'GHS $price',
-                    style: TextStyle(
-                      color: emerald,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w900,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: p.textSecondary.withValues(alpha: 0.4),
+                      borderRadius: BorderRadius.circular(99),
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(
-                '${item['title'] ?? 'Engineering Item'}',
-                style: TextStyle(
-                  color: p.textPrimary,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
                 ),
-              ),
-              if ('${item['description'] ?? ''}'.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Text(
-                  '${item['description']}',
-                  style: TextStyle(
-                    color: p.textSecondary,
-                    fontSize: 13.5,
-                    height: 1.45,
+                const SizedBox(height: 14),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: SizedBox(
+                    height: 240,
+                    width: double.infinity,
+                    child: images.isEmpty
+                        ? _productFallbackBanner(catIcon, catColor, p)
+                        : Stack(
+                            alignment: Alignment.bottomCenter,
+                            children: [
+                              PageView.builder(
+                                itemCount: images.length,
+                                onPageChanged: (idx) =>
+                                    setSheetState(() => activeSlide = idx),
+                                itemBuilder: (_, index) => GestureDetector(
+                                  onTap: () => FullScreenGalleryViewer.open(
+                                    context,
+                                    images,
+                                    initialIndex: index,
+                                    title: title,
+                                  ),
+                                  child: _buildProductImage(
+                                    images[index],
+                                    catIcon,
+                                    catColor,
+                                    p,
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                top: 10,
+                                right: 10,
+                                child: GestureDetector(
+                                  onTap: () => FullScreenGalleryViewer.open(
+                                    context,
+                                    images,
+                                    initialIndex: activeSlide,
+                                    title: title,
+                                  ),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          Colors.black.withValues(alpha: 0.72),
+                                      borderRadius: BorderRadius.circular(20),
+                                    ),
+                                    child: const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.fullscreen_rounded,
+                                            size: 15, color: Colors.white),
+                                        SizedBox(width: 4),
+                                        Text(
+                                          'Full Screen',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (images.length > 1)
+                                Positioned(
+                                  bottom: 10,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: List.generate(images.length, (i) {
+                                      return Container(
+                                        margin: const EdgeInsets.symmetric(
+                                            horizontal: 3),
+                                        width: activeSlide == i ? 16 : 7,
+                                        height: 7,
+                                        decoration: BoxDecoration(
+                                          color: activeSlide == i
+                                              ? emerald
+                                              : Colors.white60,
+                                          borderRadius:
+                                              BorderRadius.circular(99),
+                                        ),
+                                      );
+                                    }),
+                                  ),
+                                ),
+                            ],
+                          ),
                   ),
                 ),
-              ],
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: p.canvas,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: p.border),
-                ),
-                child: Row(
+                const SizedBox(height: 14),
+                Row(
                   children: [
-                    const EleesaColoredIcon(
-                      Icons.person_pin_rounded,
-                      color: EleesaIconColors.cyan,
-                      size: 38,
-                      iconSize: 19,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '$sellerName (Level $sellerLevel)',
-                            style: TextStyle(
-                              color: p.textPrimary,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13.5,
-                            ),
-                          ),
-                          Text(
-                            'Pickup: $location',
-                            style: TextStyle(
-                              color: p.textSecondary,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
+                    _pillBadge('${item['category'] ?? 'Market'}', catColor),
+                    const SizedBox(width: 8),
+                    _pillBadge(condition, EleesaIconColors.amber),
+                    const Spacer(),
+                    Text(
+                      'GHS $price',
+                      style: TextStyle(
+                        color: emerald,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w900,
                       ),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 14),
-              if (sellerContact.isNotEmpty)
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: emerald,
-                    foregroundColor: const Color(0xFF061018),
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  onPressed: () async {
-                    await Clipboard.setData(ClipboardData(text: sellerContact));
-                    if (ctx.mounted) Navigator.pop(ctx);
-                    _showSnack(
-                      'Copied seller contact ($sellerName): $sellerContact',
-                    );
-                  },
-                  icon: const Icon(Icons.call_rounded, size: 18),
-                  label: Text(
-                    'Call / WhatsApp Seller ($sellerContact)',
-                    style: const TextStyle(fontWeight: FontWeight.w800),
+                const SizedBox(height: 10),
+                Text(
+                  title,
+                  style: TextStyle(
+                    color: p.textPrimary,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
-            ],
+                if ('${item['description'] ?? ''}'.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    '${item['description']}',
+                    style: TextStyle(
+                      color: p.textSecondary,
+                      fontSize: 13.5,
+                      height: 1.45,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: p.canvas,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: p.border),
+                  ),
+                  child: Row(
+                    children: [
+                      const EleesaColoredIcon(
+                        Icons.person_pin_rounded,
+                        color: EleesaIconColors.cyan,
+                        size: 38,
+                        iconSize: 19,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '$sellerName (Level $sellerLevel)',
+                              style: TextStyle(
+                                color: p.textPrimary,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13.5,
+                              ),
+                            ),
+                            Text(
+                              'Pickup: $location',
+                              style: TextStyle(
+                                color: p.textSecondary,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                if (sellerContact.isNotEmpty)
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: emerald,
+                      foregroundColor: const Color(0xFF061018),
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: () async {
+                      await Clipboard.setData(
+                          ClipboardData(text: sellerContact));
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      _showSnack(
+                        'Copied seller contact ($sellerName): $sellerContact',
+                      );
+                    },
+                    icon: const Icon(Icons.call_rounded, size: 18),
+                    label: Text(
+                      'Call / WhatsApp Seller ($sellerContact)',
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                if (canModify) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            _openSellItemDialog(
+                              p,
+                              emerald,
+                              accent,
+                              existing: item,
+                            );
+                          },
+                          icon: Icon(Icons.edit_outlined, color: accent),
+                          label: Text('Edit Listing',
+                              style: TextStyle(color: accent)),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: Colors.redAccent,
+                          ),
+                          onPressed: () async {
+                            Navigator.pop(ctx);
+                            await _deleteStoreItem(item);
+                          },
+                          icon: const Icon(Icons.delete_outline),
+                          label: const Text('Delete'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),
@@ -1288,17 +1559,35 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
   void _openSellItemDialog(
     EleesaPalette p,
     Color emerald,
-    Color accent,
-  ) {
-    final titleCtrl = TextEditingController();
-    final priceCtrl = TextEditingController();
-    final locationCtrl = TextEditingController(text: 'Tarkwa Campus');
-    final contactCtrl = TextEditingController();
-    final descCtrl = TextEditingController();
-    String category = 'Lab & Circuit Kits';
-    String condition = 'Neatly Used';
-    Uint8List? pickedImageBytes;
-    String? pickedImageDataUri;
+    Color accent, {
+    JsonMap? existing,
+  }) {
+    final isEditing = existing != null;
+    final titleCtrl = TextEditingController(
+      text: (existing?['title'] ?? '').toString(),
+    );
+    final priceCtrl = TextEditingController(
+      text: (existing?['price_ghs'] ?? '').toString(),
+    );
+    final locationCtrl = TextEditingController(
+      text: (existing?['location'] ?? 'Tarkwa Campus').toString(),
+    );
+    final contactCtrl = TextEditingController(
+      text: (existing?['seller_contact'] ?? '').toString(),
+    );
+    final descCtrl = TextEditingController(
+      text: (existing?['description'] ?? '').toString(),
+    );
+    final validCategories = _storeCategories.where((c) => c != 'All').toList();
+    String category = (existing?['category'] ?? '').toString();
+    if (!validCategories.contains(category)) {
+      category = validCategories.isNotEmpty
+          ? validCategories.first
+          : 'Lab & Circuit Kits';
+    }
+    String condition = (existing?['condition'] ?? 'Neatly Used').toString();
+    final List<String> photoDataUris =
+        existing != null ? _extractItemImages(existing) : <String>[];
     bool submitting = false;
 
     showDialog(
@@ -1313,7 +1602,7 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
           title: Row(
             children: [
               EleesaColoredIcon(
-                Icons.add_a_photo_rounded,
+                isEditing ? Icons.edit_rounded : Icons.add_a_photo_rounded,
                 color: emerald,
                 secondaryColor: accent,
                 size: 36,
@@ -1322,7 +1611,7 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Sell on ELEESA Shop',
+                  isEditing ? 'Edit Shop Listing' : 'Sell on ELEESA Shop',
                   style: TextStyle(
                     color: p.textPrimary,
                     fontSize: 16,
@@ -1337,112 +1626,121 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                GestureDetector(
-                  onTap: submitting
-                      ? null
-                      : () async {
-                          try {
-                            final files = await FilePicker.pickFiles(
-                              type: FileType.image,
-                            );
-                            if (files.isEmpty) return;
-                            final file = files.first;
-                            final bytes = await file.readAsBytes();
-                            if (bytes.isEmpty) return;
-                            if (bytes.lengthInBytes > 6 * 1024 * 1024) {
-                              _showSnack(
-                                'Image is over 6 MB. Choose a smaller photo.',
-                                isError: true,
-                              );
-                              return;
-                            }
-                            final ext = (file.extension ?? 'jpg').toLowerCase();
-                            final mime =
-                                ext == 'png' ? 'image/png' : 'image/jpeg';
-                            setDialogState(() {
-                              pickedImageBytes = bytes;
-                              pickedImageDataUri =
-                                  'data:$mime;base64,${base64Encode(bytes)}';
-                            });
-                          } catch (e) {
-                            _showSnack('Could not pick photo: $e',
-                                isError: true);
-                          }
-                        },
-                  child: Container(
-                    height: 135,
-                    decoration: BoxDecoration(
-                      color: p.canvas,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: pickedImageBytes != null
-                            ? emerald
-                            : emerald.withValues(alpha: 0.45),
-                        width: 1.3,
-                      ),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: pickedImageBytes != null
-                        ? Stack(
-                            fit: StackFit.expand,
+                if (photoDataUris.isNotEmpty) ...[
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: List.generate(photoDataUris.length, (idx) {
+                        return Padding(
+                          padding: EdgeInsets.only(
+                            right: idx == photoDataUris.length - 1 ? 0 : 8,
+                          ),
+                          child: Stack(
                             children: [
-                              Image.memory(
-                                pickedImageBytes!,
-                                fit: BoxFit.cover,
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: SizedBox(
+                                  width: 92,
+                                  height: 92,
+                                  child: FullScreenGalleryViewer.buildImage(
+                                    photoDataUris[idx],
+                                    fit: BoxFit.cover,
+                                  ),
+                                ),
                               ),
                               Positioned(
-                                bottom: 6,
-                                right: 6,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 4,
+                                top: 4,
+                                right: 4,
+                                child: GestureDetector(
+                                  onTap: () => setDialogState(
+                                    () => photoDataUris.removeAt(idx),
                                   ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.black.withValues(alpha: 0.72),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: const Text(
-                                    'Tap to change photo',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w700,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(3),
+                                    decoration: const BoxDecoration(
+                                      color: Colors.black87,
+                                      shape: BoxShape.circle,
                                     ),
+                                    child: const Icon(Icons.close,
+                                        size: 14, color: Colors.white),
                                   ),
-                                ),
-                              ),
-                            ],
-                          )
-                        : Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              EleesaColoredIcon(
-                                Icons.add_photo_alternate_rounded,
-                                color: emerald,
-                                size: 42,
-                                iconSize: 22,
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                'Tap to Upload Item Photo',
-                                style: TextStyle(
-                                  color: emerald,
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              Text(
-                                'JPG or PNG (shows on shop card)',
-                                style: TextStyle(
-                                  color: p.textSecondary,
-                                  fontSize: 11,
                                 ),
                               ),
                             ],
                           ),
+                        );
+                      }),
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 8),
+                ],
+                if (photoDataUris.length < 3)
+                  GestureDetector(
+                    onTap: submitting
+                        ? null
+                        : () async {
+                            try {
+                              final files = await FilePicker.pickFiles(
+                                type: FileType.image,
+                          
+                              );
+                              if (files.isEmpty) return;
+                              final remaining = 3 - photoDataUris.length;
+                              for (final file in files.take(remaining)) {
+                                final bytes = await file.readAsBytes();
+                                if (bytes.isEmpty) continue;
+                                if (bytes.lengthInBytes > 6 * 1024 * 1024) {
+                                  _showSnack(
+                                    'Skipped an image over 6 MB.',
+                                    isError: true,
+                                  );
+                                  continue;
+                                }
+                                final ext =
+                                    (file.extension ?? 'jpg').toLowerCase();
+                                final mime =
+                                    ext == 'png' ? 'image/png' : 'image/jpeg';
+                                photoDataUris.add(
+                                    'data:$mime;base64,${base64Encode(bytes)}');
+                              }
+                              setDialogState(() {});
+                            } catch (e) {
+                              _showSnack('Could not pick photo: $e',
+                                  isError: true);
+                            }
+                          },
+                    child: Container(
+                      height: 86,
+                      decoration: BoxDecoration(
+                        color: p.canvas,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: emerald.withValues(alpha: 0.45),
+                          width: 1.3,
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          EleesaColoredIcon(
+                            Icons.add_photo_alternate_rounded,
+                            color: emerald,
+                            size: 34,
+                            iconSize: 18,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Add Photos (${photoDataUris.length}/3 uploaded)',
+                            style: TextStyle(
+                              color: emerald,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 _field(p, titleCtrl, 'Item Title (e.g. ESP32 DevKit + Sensors)'),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
@@ -1461,7 +1759,10 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
-                  initialValue: condition,
+                  initialValue: ['Brand New', 'Neatly Used', 'Service']
+                          .contains(condition)
+                      ? condition
+                      : 'Neatly Used',
                   dropdownColor: p.surface,
                   style: TextStyle(
                     color: p.textPrimary,
@@ -1515,41 +1816,61 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
                       }
                       setDialogState(() => submitting = true);
                       try {
-                        final res = await http.post(
-                          Uri.parse('$_baseUrl/api/wave4/store'),
-                          headers: {'Content-Type': 'application/json'},
-                          body: jsonEncode({
-                            'title': titleCtrl.text.trim(),
-                            'category': category,
-                            'price_ghs':
-                                double.tryParse(priceCtrl.text.trim()) ?? 0,
-                            'condition': condition,
-                            'location': locationCtrl.text.trim(),
-                            'description': descCtrl.text.trim(),
-                            'image_data': pickedImageDataUri ?? '',
-                            'seller_name': widget.userName,
-                            'seller_contact': contactCtrl.text.trim(),
-                            'seller_level': widget.userLevel,
-                          }),
-                        );
+                        final payload = {
+                          'title': titleCtrl.text.trim(),
+                          'category': category,
+                          'price_ghs':
+                              double.tryParse(priceCtrl.text.trim()) ?? 0,
+                          'condition': condition,
+                          'location': locationCtrl.text.trim(),
+                          'description': descCtrl.text.trim(),
+                          'image_data': photoDataUris.isNotEmpty
+                              ? photoDataUris.first
+                              : '',
+                          'image_urls': photoDataUris,
+                          'seller_name': widget.userName,
+                          'user_name': widget.userName,
+                          'seller_contact': contactCtrl.text.trim(),
+                          'seller_level': widget.userLevel,
+                          'user_role': widget.userRole,
+                        };
+                        final itemId = existing?['id'] ?? existing?['item_id'];
+                        final uri = isEditing
+                            ? Uri.parse('$_baseUrl/api/wave4/store/$itemId')
+                            : Uri.parse('$_baseUrl/api/wave4/store');
+                        final res = isEditing
+                            ? await http.put(
+                                uri,
+                                headers: {'Content-Type': 'application/json'},
+                                body: jsonEncode(payload),
+                              )
+                            : await http.post(
+                                uri,
+                                headers: {'Content-Type': 'application/json'},
+                                body: jsonEncode(payload),
+                              );
                         if (res.statusCode >= 400) {
                           throw Exception('Server returned ${res.statusCode}');
                         }
                         if (ctx.mounted) Navigator.pop(ctx);
-                        _showSnack('Item listed live in ELEESA Online Shop!');
+                        _showSnack(isEditing
+                            ? 'Listing updated!'
+                            : 'Item listed live in ELEESA Online Shop!');
                         _loadCommunityData();
                       } catch (e) {
                         if (ctx.mounted) {
                           setDialogState(() => submitting = false);
                         }
                         _showSnack(
-                          'Could not publish listing: $e',
+                          'Could not save listing: $e',
                           isError: true,
                         );
                       }
                     },
               child: Text(
-                submitting ? 'Publishing...' : 'Publish Item',
+                submitting
+                    ? 'Saving...'
+                    : (isEditing ? 'Save Changes' : 'Publish Item'),
                 style: const TextStyle(fontWeight: FontWeight.w800),
               ),
             ),

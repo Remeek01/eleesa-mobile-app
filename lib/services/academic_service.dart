@@ -121,4 +121,73 @@ class AcademicService {
     }
     throw Exception(data['message'] ?? 'Failed to update faculty profile');
   }
+  Future<void> deleteCourse({
+    required int id,
+    required String requesterEmail,
+  }) async {
+    final res = await http.delete(
+      Uri.parse('$baseUrl/api/academic/courses/$id'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'requester_email': requesterEmail}),
+    );
+    if (res.statusCode >= 400) {
+      throw Exception('Failed to delete course (${res.statusCode})');
+    }
+  }
+
+  Future<void> updateTimetableSlot({
+    required int id,
+    required Map<String, dynamic> payload,
+  }) async {
+    final res = await http.put(
+      Uri.parse('$baseUrl/api/academic/timetables/$id'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode(payload),
+    );
+    if (res.statusCode >= 400) {
+      throw Exception('Failed to update timetable slot (${res.statusCode})');
+    }
+  }
+
+  Future<void> deleteTimetableSlot({
+    required int id,
+    required String requesterEmail,
+  }) async {
+    final res = await http.delete(
+      Uri.parse('$baseUrl/api/academic/timetables/$id'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'requester_email': requesterEmail}),
+    );
+    if (res.statusCode >= 400) {
+      throw Exception('Failed to delete timetable slot (${res.statusCode})');
+    }
+  }
+
+  Future<void> updateCalendarEvent({
+    required int id,
+    required Map<String, dynamic> payload,
+  }) async {
+    final res = await http.put(
+      Uri.parse('$baseUrl/api/academic/calendar/$id'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode(payload),
+    );
+    if (res.statusCode >= 400) {
+      throw Exception('Failed to update calendar event (${res.statusCode})');
+    }
+  }
+
+  Future<void> deleteCalendarEvent({
+    required int id,
+    required String requesterEmail,
+  }) async {
+    final res = await http.delete(
+      Uri.parse('$baseUrl/api/academic/calendar/$id'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'requester_email': requesterEmail}),
+    );
+    if (res.statusCode >= 400) {
+      throw Exception('Failed to delete calendar event (${res.statusCode})');
+    }
+  }
 }

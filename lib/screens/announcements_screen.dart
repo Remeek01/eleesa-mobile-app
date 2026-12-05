@@ -1,10 +1,14 @@
+import 'dart:convert';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import '../models/announcement.dart';
 import '../services/api_service.dart';
 import '../theme/theme_controller.dart';
 import '../widgets/electric_glass_nav.dart';
+import '../widgets/full_screen_gallery_viewer.dart';
+import '../widgets/content_owner_actions.dart';
 
 class AnnouncementsScreen extends StatefulWidget {
   final String userRole;
@@ -26,6 +30,7 @@ class AnnouncementsScreen extends StatefulWidget {
 
 class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
   final _apiService = ApiService();
+  final _picker = ImagePicker();
   final Set<int> _rsvpBusyIds = <int>{};
 
   List<Announcement> _notices = [];
@@ -60,7 +65,22 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
         r == 'hod';
   }
 
+  bool get _isHod {
+    final r = widget.userRole.toLowerCase().trim();
+    return r == 'hod' || r == 'hod_admin' || r == 'hodadmin';
+  }
+
   bool get _isLoggedIn => widget.userEmail.trim().isNotEmpty;
+
+  bool _canModifyNotice(Announcement notice) {
+    if (!_isLoggedIn) return false;
+    if (_isHod) return true;
+    final me = widget.userEmail.toLowerCase().trim();
+    final ownerEmail = (notice.authorEmail ?? '').toLowerCase().trim();
+    if (ownerEmail.isNotEmpty) return me == ownerEmail;
+    return notice.authorName.toLowerCase().trim() ==
+        widget.userName.toLowerCase().trim();
+  }
 
   @override
   void initState() {
@@ -104,6 +124,31 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
       return (Icons.emoji_events_rounded, EleesaIconColors.violet);
     }
     return (Icons.school_rounded, EleesaIconColors.blue);
+  }
+
+  Future<void> _handleDeleteNotice(Announcement notice) async {
+    try {
+      await _apiService.deleteNotice(
+        noticeId: notice.id,
+        userEmail: widget.userEmail,
+        userRole: widget.userRole,
+      );
+      if (!mounted) return;
+      setState(() {
+        _notices.removeWhere((n) => n.id == notice.id);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Notice deleted.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    }
   }
 
   Future<void> _handleRsvpTap(Announcement notice) async {
@@ -180,13 +225,17 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
     }
   }
 
-  void _openComposerSheet(EleesaPalette p) {
+  void _openComposerSheet(EleesaPalette p, {Announcement? existing}) {
+    final isEditing = existing != null;
     final formKey = GlobalKey<FormState>();
-    final titleCtrl = TextEditingController();
-    final contentCtrl = TextEditingController();
-    final eventDateCtrl = TextEditingController();
-    String chosenCategory = 'Academic';
+    final titleCtrl = TextEditingController(text: existing?.title ?? '');
+    final contentCtrl = TextEditingController(text: existing?.content ?? '');
+    final eventDateCtrl = TextEditingController(text: existing?.eventDate ?? '');
+    String chosenCategory = existing != null && _categories.contains(existing.category)
+        ? existing.category
+        : 'Academic';
     String chosenAudience = 'all_users';
+    String? attachedImage = existing?.imageUrl;
     bool submitting = false;
 
     showModalBottomSheet<void>(
@@ -197,6 +246,22 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
         return StatefulBuilder(
           builder: (context, setSheetState) {
             final bottomPadding = MediaQuery.of(context).viewInsets.bottom;
+
+            Future<void> pickFlyer() async {
+              final picked = await _picker.pickImage(
+                source: ImageSource.gallery,
+                maxWidth: 1440,
+                imageQuality: 82,
+              );
+              if (picked == null) return;
+              final bytes = await picked.readAsBytes();
+              final mime = picked.name.toLowerCase().endsWith('.png')
+                  ? 'image/png'
+                  : 'image/jpeg';
+              setSheetState(() {
+                attachedImage = 'data:$mime;base64,${base64Encode(bytes)}';
+              });
+            }
 
             return Padding(
               padding: EdgeInsets.only(bottom: bottomPadding),
@@ -239,7 +304,9 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                             Row(
                               children: [
                                 EleesaColoredIcon(
-                                  Icons.campaign_rounded,
+                                  isEditing
+                                      ? Icons.edit_note_rounded
+                                      : Icons.campaign_rounded,
                                   color: p.accent,
                                   secondaryColor: EleesaIconColors.amber,
                                   size: 36,
@@ -248,7 +315,9 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
-                                    'Broadcast Department Notice',
+                                    isEditing
+                                        ? 'Edit Department Notice'
+                                        : 'Broadcast Department Notice',
                                     style: TextStyle(
                                       color: p.textPrimary,
                                       fontSize: 17,
@@ -348,44 +417,97 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                                 );
                               }).toList(),
                             ),
+                            if (!isEditing) ...[
+                              const SizedBox(height: 12),
+                              Text(
+                                'NOTIFY AUDIENCE',
+                                style: TextStyle(
+                                  color: p.accent,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.1,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                children: _audiences.map((aud) {
+                                  final (value, label) = aud;
+                                  final selected = chosenAudience == value;
+                                  return ChoiceChip(
+                                    label: Text(label),
+                                    selected: selected,
+                                    selectedColor:
+                                        p.accent.withValues(alpha: 0.22),
+                                    backgroundColor: p.canvas,
+                                    side: BorderSide(
+                                      color: selected ? p.accent : p.border,
+                                    ),
+                                    labelStyle: TextStyle(
+                                      color:
+                                          selected ? p.accent : p.textSecondary,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12,
+                                    ),
+                                    onSelected: (_) => setSheetState(
+                                      () => chosenAudience = value,
+                                    ),
+                                  );
+                                }).toList(),
+                              ),
+                            ],
                             const SizedBox(height: 12),
-                            Text(
-                              'NOTIFY AUDIENCE',
-                              style: TextStyle(
-                                color: p.accent,
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 1.1,
+                            // Event Flyer / Picture Picker
+                            OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: p.accent,
+                                side: BorderSide(color: p.border),
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              onPressed: pickFlyer,
+                              icon: const Icon(Icons.add_photo_alternate_rounded),
+                              label: Text(
+                                attachedImage == null
+                                    ? 'Attach Event Flyer / Poster (Optional)'
+                                    : 'Change Attached Flyer / Poster',
                               ),
                             ),
-                            const SizedBox(height: 6),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 6,
-                              children: _audiences.map((aud) {
-                                final (value, label) = aud;
-                                final selected = chosenAudience == value;
-                                return ChoiceChip(
-                                  label: Text(label),
-                                  selected: selected,
-                                  selectedColor:
-                                      p.accent.withValues(alpha: 0.22),
-                                  backgroundColor: p.canvas,
-                                  side: BorderSide(
-                                    color: selected ? p.accent : p.border,
+                            if (attachedImage != null &&
+                                attachedImage!.trim().isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              Stack(
+                                children: [
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(12),
+                                    child: FullScreenGalleryViewer.buildImage(
+                                      attachedImage!,
+                                      width: double.infinity,
+                                      height: 170,
+                                      fit: BoxFit.cover,
+                                    ),
                                   ),
-                                  labelStyle: TextStyle(
-                                    color:
-                                        selected ? p.accent : p.textSecondary,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12,
+                                  Positioned(
+                                    top: 8,
+                                    right: 8,
+                                    child: CircleAvatar(
+                                      radius: 16,
+                                      backgroundColor: Colors.black87,
+                                      child: IconButton(
+                                        padding: EdgeInsets.zero,
+                                        icon: const Icon(Icons.close,
+                                            size: 16, color: Colors.white),
+                                        onPressed: () => setSheetState(
+                                            () => attachedImage = null),
+                                      ),
+                                    ),
                                   ),
-                                  onSelected: (_) => setSheetState(
-                                    () => chosenAudience = value,
-                                  ),
-                                );
-                              }).toList(),
-                            ),
+                                ],
+                              ),
+                            ],
                             const SizedBox(height: 12),
                             TextFormField(
                               controller: eventDateCtrl,
@@ -475,8 +597,12 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                             ElectricGlassButton(
                               isPrimary: true,
                               isLoading: submitting,
-                              icon: Icons.send_rounded,
-                              label: 'Publish Notice to Grid',
+                              icon: isEditing
+                                  ? Icons.save_rounded
+                                  : Icons.send_rounded,
+                              label: isEditing
+                                  ? 'Save Notice Changes'
+                                  : 'Publish Notice to Grid',
                               accentColor: p.accent,
                               textColor: p.textPrimary,
                               surfaceColor: p.surface,
@@ -484,30 +610,59 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                                 if (!formKey.currentState!.validate()) return;
                                 setSheetState(() => submitting = true);
                                 try {
-                                  final created =
-                                      await _apiService.createNotice(
-                                    title: titleCtrl.text,
-                                    content: contentCtrl.text,
-                                    category: chosenCategory,
-                                    authorName: widget.userName,
-                                    authorRole: widget.userRole,
-                                    eventDate: eventDateCtrl.text,
-                                    targetAudience: chosenAudience,
-                                  );
-
-                                  if (!mounted) return;
-                                  setState(() {
-                                    _notices.insert(0, created);
-                                  });
-                                  Navigator.pop(sheetContext);
-                                  ScaffoldMessenger.of(this.context)
-                                      .showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                        'Notice published & push notification sent!',
+                                  if (isEditing) {
+                                    final updated =
+                                        await _apiService.updateNotice(
+                                      noticeId: existing.id,
+                                      title: titleCtrl.text,
+                                      content: contentCtrl.text,
+                                      category: chosenCategory,
+                                      userEmail: widget.userEmail,
+                                      userRole: widget.userRole,
+                                      eventDate: eventDateCtrl.text,
+                                      imageUrl: attachedImage,
+                                    );
+                                    if (!mounted) return;
+                                    setState(() {
+                                      final idx = _notices.indexWhere(
+                                          (n) => n.id == existing.id);
+                                      if (idx != -1) _notices[idx] = updated;
+                                    });
+                                    Navigator.pop(sheetContext);
+                                    ScaffoldMessenger.of(this.context)
+                                        .showSnackBar(
+                                      const SnackBar(
+                                        content: Text('Notice updated!'),
                                       ),
-                                    ),
-                                  );
+                                    );
+                                  } else {
+                                    final created =
+                                        await _apiService.createNotice(
+                                      title: titleCtrl.text,
+                                      content: contentCtrl.text,
+                                      category: chosenCategory,
+                                      authorName: widget.userName,
+                                      authorRole: widget.userRole,
+                                      authorEmail: widget.userEmail,
+                                      eventDate: eventDateCtrl.text,
+                                      targetAudience: chosenAudience,
+                                      imageUrl: attachedImage,
+                                    );
+
+                                    if (!mounted) return;
+                                    setState(() {
+                                      _notices.insert(0, created);
+                                    });
+                                    Navigator.pop(sheetContext);
+                                    ScaffoldMessenger.of(this.context)
+                                        .showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'Notice published & push notification sent!',
+                                        ),
+                                      ),
+                                    );
+                                  }
                                 } catch (e) {
                                   setSheetState(() => submitting = false);
                                   if (!mounted) return;
@@ -598,7 +753,8 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                         child: EleesaColoredIcon(
                           Icons.refresh_rounded,
                           color: p.accent,
-                          secondaryColor: const Color.fromARGB(255, 18, 177, 124),
+                          secondaryColor:
+                              const Color.fromARGB(255, 18, 177, 124),
                           size: 34,
                           iconSize: 17,
                         ),
@@ -749,6 +905,8 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
           final notice = items[idx];
           final busy = _rsvpBusyIds.contains(notice.id);
           final (catIcon, badgeColor) = _categoryVisuals(notice.category);
+          final hasFlyer =
+              notice.imageUrl != null && notice.imageUrl!.trim().isNotEmpty;
 
           return Padding(
             padding: const EdgeInsets.only(bottom: 12),
@@ -820,6 +978,14 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                                 ),
                               ],
                             ),
+                          ContentOwnerActions(
+                            canManage: _canModifyNotice(notice),
+                            iconColor: p.textSecondary,
+                            itemLabel: 'notice',
+                            onEdit: () =>
+                                _openComposerSheet(p, existing: notice),
+                            onDelete: () => _handleDeleteNotice(notice),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 10),
@@ -840,6 +1006,57 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                           height: 1.45,
                         ),
                       ),
+                      if (hasFlyer) ...[
+                        const SizedBox(height: 12),
+                        GestureDetector(
+                          onTap: () => FullScreenGalleryViewer.open(
+                            context,
+                            [notice.imageUrl!],
+                            title: notice.title,
+                          ),
+                          child: Stack(
+                            alignment: Alignment.bottomRight,
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: FullScreenGalleryViewer.buildImage(
+                                  notice.imageUrl!,
+                                  width: double.infinity,
+                                  height: 230,
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                              Container(
+                                margin: const EdgeInsets.all(8),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.72),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.fullscreen_rounded,
+                                        size: 15, color: Colors.white),
+                                    SizedBox(width: 4),
+                                    Text(
+                                      'Tap to view flyer',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 14),
                       Divider(color: p.border, height: 1),
                       const SizedBox(height: 10),

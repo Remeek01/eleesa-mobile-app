@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/user_model.dart';
 import '../../services/academic_service.dart';
 import '../../services/profile_service.dart';
+import '../../services/security_service.dart';
 import '../../theme/theme_controller.dart';
 import '../../widgets/electric_glass_nav.dart';
 import '../../widgets/electric_ui.dart';
@@ -57,8 +58,8 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
   bool _loading = true;
 
   String get _roleKey {
-    final r = widget.user.role.name;
-    if (r == 'hodAdmin' || r == 'hod_admin') return 'hod_admin';
+    final r = widget.user.role.name.toLowerCase().trim();
+    if (r == 'hod' || r == 'hodadmin' || r == 'hod_admin') return 'hod_admin';
     return r;
   }
 
@@ -66,11 +67,22 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
   bool get _isHod => _roleKey == 'hod_admin';
   bool get _isStaff => !_isStudent;
 
+  String get _resolvedUserLevel {
+    final lvl = (_profile?['level'] ?? '').toString().trim();
+    return lvl.isNotEmpty ? lvl : '300';
+  }
+
+  int _toInt(dynamic raw) {
+    if (raw is int) return raw;
+    if (raw is num) return raw.toInt();
+    return int.tryParse('${raw ?? 0}') ?? 0;
+  }
+
   List<JsonRow> _toRowList(dynamic raw) {
     if (raw is List) {
       return raw
-          .where((e) => e is Map)
-          .map((e) => JsonRow.from(e as Map))
+          .whereType()
+          .map((e) => JsonRow.from(e))
           .toList();
     }
     return <JsonRow>[];
@@ -83,6 +95,7 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
   }
 
   Future<void> _initHub() async {
+    if (!mounted) return;
     setState(() => _loading = true);
     try {
       final res = await _profileService.fetchProfile(widget.user.email);
@@ -97,8 +110,9 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
         profMap['avatar_data'] = avatarData;
       }
       final completed = userMap['profile_completed'] == true;
-      final userLevel =
-          (profMap['level'] ?? userMap['level'] ?? '300').toString();
+      final rawLevel =
+          (profMap['level'] ?? userMap['level'] ?? '').toString().trim();
+      final userLevel = rawLevel.isNotEmpty ? rawLevel : '300';
 
       final ov = await _academicService.fetchOverview(
         email: widget.user.email,
@@ -110,7 +124,7 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
         _profile = profMap;
         _todaySchedule = _toRowList(ov['schedule']);
         _calendarHighlights = _toRowList(ov['calendar']);
-        _totalCourses = (ov['course_count'] ?? 0) as int;
+        _totalCourses = _toInt(ov['course_count']);
       });
 
       if (!completed) {
@@ -146,11 +160,11 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
         setState(() {
           _studentsByLevel = rawLevels;
           _levelCounts = {
-            '100': (rawCounts['100'] ?? 0) as int,
-            '200': (rawCounts['200'] ?? 0) as int,
-            '300': (rawCounts['300'] ?? 0) as int,
-            '400': (rawCounts['400'] ?? 0) as int,
-            'total': (rawCounts['total'] ?? 0) as int,
+            '100': _toInt(rawCounts['100']),
+            '200': _toInt(rawCounts['200']),
+            '300': _toInt(rawCounts['300']),
+            '400': _toInt(rawCounts['400']),
+            'total': _toInt(rawCounts['total']),
           };
           _staffDirectory = staff;
         });
@@ -176,34 +190,38 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
     });
   }
 
-  void _logout() {
+  void _openProfile(String displayName) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ProfileScreen(
+          email: widget.user.email,
+          fullName: displayName,
+          roleKey: _roleKey,
+          onAvatarUpdated: (newAvatar) {
+            if (!mounted) return;
+            setState(() {
+              _profile = {
+                ...?_profile,
+                'avatar_data': newAvatar,
+              };
+            });
+          },
+        ),
+      ),
+    ).then((_) {
+      if (mounted) _initHub();
+    });
+  }
+
+  Future<void> _logout() async {
+    await SecurityService.clearAllOnLogout();
+    if (!mounted) return;
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (_) => const LoginScreen()),
       (route) => false,
     );
-  }
-
-  ImageProvider? _resolveAvatarImage(Map<String, dynamic>? row) {
-    if (row == null) return null;
-    final raw = (row['avatar_data'] ??
-            row['avatar_url'] ??
-            row['profile_image'] ??
-            row['photo_url'] ??
-            row['avatar'] ??
-            '')
-        .toString()
-        .trim();
-    if (raw.isEmpty || raw.startsWith('preset:')) return null;
-    if (raw.startsWith('http://') || raw.startsWith('https://')) {
-      return NetworkImage(raw);
-    }
-    try {
-      final cleanB64 = raw.contains(',') ? raw.split(',').last : raw;
-      return MemoryImage(base64Decode(cleanB64));
-    } catch (_) {
-      return null;
-    }
   }
 
   Widget _buildUserAvatar({
@@ -212,23 +230,62 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
     Map<String, dynamic>? row,
     double radius = 18,
   }) {
-    final img = _resolveAvatarImage(row);
     final initial = name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : 'E';
-    return CircleAvatar(
-      radius: radius,
-      backgroundColor: accent.withValues(alpha: 0.2),
-      backgroundImage: img,
-      child: img == null
-          ? Text(
-              initial,
-              style: TextStyle(
-                color: accent,
-                fontWeight: FontWeight.bold,
-                fontSize: radius * 0.78,
-              ),
-            )
-          : null,
-    );
+    final raw = (row?['avatar_data'] ??
+            row?['avatar_url'] ??
+            row?['profile_image'] ??
+            row?['photo_url'] ??
+            row?['avatar'] ??
+            '')
+        .toString()
+        .trim();
+
+    Widget fallbackInitial() {
+      return CircleAvatar(
+        radius: radius,
+        backgroundColor: accent.withValues(alpha: 0.2),
+        child: Text(
+          initial,
+          style: TextStyle(
+            color: accent,
+            fontWeight: FontWeight.bold,
+            fontSize: radius * 0.78,
+          ),
+        ),
+      );
+    }
+
+    if (raw.isEmpty || raw.startsWith('preset:')) {
+      return fallbackInitial();
+    }
+
+    if (raw.startsWith('http://') || raw.startsWith('https://')) {
+      return ClipOval(
+        child: Container(
+          width: radius * 2,
+          height: radius * 2,
+          color: accent.withValues(alpha: 0.2),
+          child: Image.network(
+            raw,
+            width: radius * 2,
+            height: radius * 2,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => fallbackInitial(),
+          ),
+        ),
+      );
+    }
+
+    try {
+      final cleanB64 = raw.contains(',') ? raw.split(',').last : raw;
+      return CircleAvatar(
+        radius: radius,
+        backgroundColor: accent.withValues(alpha: 0.2),
+        backgroundImage: MemoryImage(base64Decode(cleanB64)),
+      );
+    } catch (_) {
+      return fallbackInitial();
+    }
   }
 
   List<ElectricNavItem> _navItemsForRole() {
@@ -255,9 +312,9 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
           label: 'Market',
         ),
         ElectricNavItem(
-          icon: Icons.shield_rounded,
-          selectedIcon: Icons.shield_rounded,
-          label: 'My Vault',
+          icon: Icons.settings_rounded,
+          selectedIcon: Icons.settings_rounded,
+          label: 'Settings',
         ),
       ];
     }
@@ -279,9 +336,9 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
           label: 'Dept Info',
         ),
         ElectricNavItem(
-          icon: Icons.shield_rounded,
-          selectedIcon: Icons.shield_rounded,
-          label: 'My Vault',
+          icon: Icons.settings_rounded,
+          selectedIcon: Icons.settings_rounded,
+          label: 'Settings',
         ),
       ];
     }
@@ -302,9 +359,9 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
         label: 'Notices',
       ),
       ElectricNavItem(
-        icon: Icons.shield_rounded,
-        selectedIcon: Icons.shield_rounded,
-        label: 'My Vault',
+        icon: Icons.settings_rounded,
+        selectedIcon: Icons.settings_rounded,
+        label: 'Settings',
       ),
     ];
   }
@@ -315,10 +372,12 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
       animation: eleesaTheme,
       builder: (context, _) {
         final p = eleesaTheme.paletteForRole(_roleKey);
+        final rawName = (_profile?['full_name'] ?? '').toString().trim();
         final displayName =
-            (_profile?['full_name'] ?? widget.user.fullName).toString();
+            rawName.isNotEmpty ? rawName : widget.user.fullName;
+        final levelLabel = (_profile?['level'] ?? '').toString().trim();
         final hubSubtitle = _isStudent
-            ? 'STUDENT HUB \u2022 LEVEL ${_profile?['level'] ?? '---'}'
+            ? 'STUDENT HUB \u2022 LEVEL ${levelLabel.isNotEmpty ? levelLabel : '---'}'
             : (_isHod ? 'HOD CONTROL ROOM' : 'LECTURER BUSBAR');
         final navItems = _navItemsForRole();
         final safeIndex = _bottomTab.clamp(0, navItems.length - 1);
@@ -418,8 +477,7 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
               Padding(
                 padding: const EdgeInsets.only(right: 10),
                 child: GestureDetector(
-                  onTap: () =>
-                      setState(() => _bottomTab = navItems.length - 1),
+                  onTap: () => _openProfile(displayName),
                   child: _buildUserAvatar(
                     name: displayName,
                     accent: p.accent,
@@ -449,13 +507,15 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
 
   Widget _buildBodyForTab(
       EleesaPalette p, String displayName, int activeIndex) {
+    final userLevel = _resolvedUserLevel;
+
     if (activeIndex == 1) {
       return AcademicHubScreen(
         key: ValueKey('acad_$_academicInitialTab'),
         email: widget.user.email,
         fullName: displayName,
         roleKey: _roleKey,
-        userLevel: (_profile?['level'] ?? '100').toString(),
+        userLevel: userLevel,
         initialTab: _academicInitialTab,
         embedded: true,
       );
@@ -469,7 +529,7 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
           embeddedInBottomNav: true,
           userRole: _roleKey,
           userName: displayName,
-          userLevel: (_profile?['level'] ?? '300').toString(),
+          userLevel: userLevel,
           accentColor: p.accent,
         );
       }
@@ -480,25 +540,17 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
           embeddedInBottomNav: true,
           userRole: _roleKey,
           userName: displayName,
-          userLevel: (_profile?['level'] ?? '300').toString(),
+          userLevel: userLevel,
           accentColor: p.accent,
         );
       }
       if (activeIndex == 4) {
-        return ProfileScreen(
+        return SettingsScreen(
           email: widget.user.email,
           fullName: displayName,
           roleKey: _roleKey,
+          onLogout: _logout,
           embedded: true,
-          onAvatarUpdated: (newAvatar) {
-            if (!mounted) return;
-            setState(() {
-              _profile = {
-                ...?_profile,
-                'avatar_data': newAvatar,
-              };
-            });
-          },
         );
       }
     } else {
@@ -518,20 +570,12 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
         );
       }
       if (activeIndex == 3) {
-        return ProfileScreen(
+        return SettingsScreen(
           email: widget.user.email,
           fullName: displayName,
           roleKey: _roleKey,
+          onLogout: _logout,
           embedded: true,
-          onAvatarUpdated: (newAvatar) {
-            if (!mounted) return;
-            setState(() {
-              _profile = {
-                ...?_profile,
-                'avatar_data': newAvatar,
-              };
-            });
-          },
         );
       }
     }
@@ -546,7 +590,7 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
         children: [
           if (_isStudent) ...[
-            _buildStudentHub(p),
+            _buildStudentHub(p, displayName),
             const SizedBox(height: 16),
             _buildStudentAcademicWidgets(p),
           ],
@@ -848,9 +892,6 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
   }
 
   void _openWave3Direct(EleesaPalette p, String displayName, int tabIndex) {
-    final lvl = (_profile?['level']?.toString().trim().isNotEmpty == true)
-        ? _profile!['level'].toString()
-        : '300';
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -859,7 +900,7 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
           userRole: _roleKey,
           userName: displayName,
           userEmail: widget.user.email,
-          userLevel: lvl,
+          userLevel: _resolvedUserLevel,
           accentColor: p.accent,
         ),
       ),
@@ -872,8 +913,8 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
   }
 
   Widget _buildCategorizedDrawer(EleesaPalette p, String displayName) {
-    final userLevel = (_profile?['level'] ?? '300').toString();
-    final vaultIndex = _navItemsForRole().length - 1;
+    final userLevel = _resolvedUserLevel;
+    final settingsIndex = _navItemsForRole().length - 1;
 
     return Drawer(
       backgroundColor: p.surface,
@@ -881,50 +922,57 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
         child: ListView(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           children: [
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: p.canvas,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: p.border),
-              ),
-              child: Row(
-                children: [
-                  _buildUserAvatar(
-                    name: displayName,
-                    accent: p.accent,
-                    row: _profile,
-                    radius: 20,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          displayName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: p.textPrimary,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14.5,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          _roleKey.toUpperCase(),
-                          style: TextStyle(
-                            color: p.accent,
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.1,
-                          ),
-                        ),
-                      ],
+            GestureDetector(
+              onTap: () {
+                Navigator.pop(context);
+                _openProfile(displayName);
+              },
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: p.canvas,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: p.border),
+                ),
+                child: Row(
+                  children: [
+                    _buildUserAvatar(
+                      name: displayName,
+                      accent: p.accent,
+                      row: _profile,
+                      radius: 20,
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            displayName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: p.textPrimary,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14.5,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _roleKey.toUpperCase(),
+                            style: TextStyle(
+                              color: p.accent,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.1,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(Icons.chevron_right_rounded, color: p.textSecondary),
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 14),
@@ -1179,32 +1227,48 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
             ),
             _drawerTile(
               p,
-              Icons.shield_rounded,
+              Icons.account_circle_rounded,
               EleesaIconColors.cyan,
-              'My Encrypted Vault & Photo',
+              'Profile & Encrypted Vault',
               () {
                 Navigator.pop(context);
-                setState(() => _bottomTab = vaultIndex);
+                _openProfile(displayName);
               },
             ),
             _drawerTile(
               p,
               Icons.settings_rounded,
               EleesaIconColors.violet,
-              'Settings, Theme & Font',
+              'Settings & Appearance',
               () {
                 Navigator.pop(context);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => SettingsScreen(
-                      email: widget.user.email,
-                      fullName: displayName,
-                      roleKey: _roleKey,
-                      onLogout: _logout,
-                    ),
-                  ),
-                );
+                setState(() => _bottomTab = settingsIndex);
+              },
+            ),
+            Divider(height: 16, color: p.border),
+            ListTile(
+              dense: true,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+              leading: const EleesaColoredIcon(
+                Icons.logout_rounded,
+                color: EleesaIconColors.coral,
+                size: 32,
+                iconSize: 16,
+                borderRadius: 9,
+              ),
+              title: const Text(
+                'Sign Out',
+                style: TextStyle(
+                  color: Color(0xFFEF4444),
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              onTap: () {
+                Navigator.pop(context);
+                _logout();
               },
             ),
           ],
@@ -1257,17 +1321,18 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
     );
   }
 
-  Widget _buildStudentHub(EleesaPalette palette) {
+  Widget _buildStudentHub(EleesaPalette palette, String displayName) {
     final p = _profile ?? {};
-    final level = (p['level'] ?? '---').toString();
+    final rawLevel = (p['level'] ?? '').toString().trim();
+    final level = rawLevel.isNotEmpty ? rawLevel : '---';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudentOscilloscopeHeader(
-          studentName: (p['full_name'] ?? widget.user.fullName).toString(),
+          studentName: displayName,
           level: level,
           indexNumber: (p['index_number'] ?? '').toString(),
-          onProfileTap: () => setState(() => _bottomTab = 4),
+          onProfileTap: () => _openProfile(displayName),
         ),
         const SizedBox(height: 12),
         Container(
@@ -1313,7 +1378,7 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
               TextButton(
                 onPressed: () => setState(() => _bottomTab = 4),
                 child: Text(
-                  'Vault',
+                  'Settings',
                   style: TextStyle(
                     color: palette.accent,
                     fontWeight: FontWeight.bold,
@@ -1333,11 +1398,11 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         LecturerBusbarHeader(
-          lecturerName: (p['full_name'] ?? widget.user.fullName).toString(),
+          lecturerName: displayName,
           titleAndSpec:
               '${p['academic_title'] ?? 'Lecturer'}  \u2022  ${p['specialization'] ?? 'EEE Faculty'}',
           totalStudents: _levelCounts['total'] ?? 0,
-          onProfileTap: () => setState(() => _bottomTab = 3),
+          onProfileTap: () => _openProfile(displayName),
         ),
         const SizedBox(height: 14),
         Text(
@@ -1395,15 +1460,14 @@ class _RoleBasedDashboardState extends State<RoleBasedDashboard> {
   }
 
   Widget _buildHodHub(EleesaPalette palette, String displayName) {
-    final p = _profile ?? {};
     const emerald = Color(0xFF10B981);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         HodMainGridHeader(
-          hodName: (p['full_name'] ?? widget.user.fullName).toString(),
+          hodName: displayName,
           levelCounts: _levelCounts,
-          onProfileTap: () => setState(() => _bottomTab = 3),
+          onProfileTap: () => _openProfile(displayName),
         ),
         const SizedBox(height: 14),
         Container(

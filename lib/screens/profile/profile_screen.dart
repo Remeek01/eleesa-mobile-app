@@ -43,6 +43,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _loadProfile() async {
+    if (!mounted) return;
     setState(() => _loading = true);
     try {
       final res = await _profileService.fetchProfile(widget.email);
@@ -71,17 +72,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _editProfile() async {
     final p = _profile ?? {};
+    final rawName = (p['full_name'] ?? '').toString().trim();
     await showProfileOnboardingPopup(
       context: context,
       email: widget.email,
-      initialFullName: (p['full_name'] ?? widget.fullName).toString(),
+      initialFullName: rawName.isNotEmpty ? rawName : widget.fullName,
       roleKey: widget.roleKey,
       isMandatory: false,
     );
+    if (!mounted) return;
     await _loadProfile();
   }
 
-  Future<void> _openAvatarStudio(EleesaPalette palette, String displayName) async {
+  Future<void> _openAvatarStudio(
+    EleesaPalette palette,
+    String displayName,
+  ) async {
     final urlController = TextEditingController(
       text: _avatarData.startsWith('http') ? _avatarData : '',
     );
@@ -92,12 +98,36 @@ class _ProfileScreenState extends State<ProfileScreen> {
     bool saving = false;
 
     final presets = [
-      {'id': 'preset:cyan', 'label': 'Cyan Pulse', 'color': const Color(0xFF00E5FF)},
-      {'id': 'preset:amber', 'label': '3-Phase Amber', 'color': const Color(0xFFF59E0B)},
-      {'id': 'preset:emerald', 'label': 'Grid Emerald', 'color': const Color(0xFF10B981)},
-      {'id': 'preset:cobalt', 'label': 'Cobalt Core', 'color': const Color(0xFF3B82F6)},
-      {'id': 'preset:violet', 'label': 'Plasma Violet', 'color': const Color(0xFF8B5CF6)},
-      {'id': 'preset:crimson', 'label': 'High-Volt Red', 'color': const Color(0xFFEF4444)},
+      {
+        'id': 'preset:cyan',
+        'label': 'Cyan Pulse',
+        'color': const Color(0xFF00E5FF),
+      },
+      {
+        'id': 'preset:amber',
+        'label': '3-Phase Amber',
+        'color': const Color(0xFFF59E0B),
+      },
+      {
+        'id': 'preset:emerald',
+        'label': 'Grid Emerald',
+        'color': const Color(0xFF10B981),
+      },
+      {
+        'id': 'preset:cobalt',
+        'label': 'Cobalt Core',
+        'color': const Color(0xFF3B82F6),
+      },
+      {
+        'id': 'preset:violet',
+        'label': 'Plasma Violet',
+        'color': const Color(0xFF8B5CF6),
+      },
+      {
+        'id': 'preset:crimson',
+        'label': 'High-Volt Red',
+        'color': const Color(0xFFEF4444),
+      },
     ];
 
     final emerald =
@@ -116,6 +146,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         );
         if (file == null) return;
         final Uint8List bytes = await file.readAsBytes();
+        if (bytes.isEmpty) return;
         final encoded = 'data:image/jpeg;base64,${base64Encode(bytes)}';
         setModalState(() {
           pickedBase64 = encoded;
@@ -132,328 +163,345 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
     }
 
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: palette.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setModalState) {
-            final previewData = urlController.text.trim().isNotEmpty
-                ? urlController.text.trim()
-                : (pickedBase64 ?? selectedPreset);
+    try {
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: palette.surface,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        builder: (ctx) {
+          return StatefulBuilder(
+            builder: (ctx, setModalState) {
+              final previewData = urlController.text.trim().isNotEmpty
+                  ? urlController.text.trim()
+                  : (pickedBase64 ?? selectedPreset);
 
-            return Padding(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                18,
-                20,
-                MediaQuery.of(ctx).viewInsets.bottom + 24,
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 40,
-                        height: 4,
-                        margin: const EdgeInsets.only(bottom: 14),
-                        decoration: BoxDecoration(
-                          color: palette.border,
-                          borderRadius: BorderRadius.circular(4),
+              return Padding(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  18,
+                  20,
+                  MediaQuery.of(ctx).viewInsets.bottom + 24,
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          margin: const EdgeInsets.only(bottom: 14),
+                          decoration: BoxDecoration(
+                            color: palette.border,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
                         ),
                       ),
-                    ),
-                    Row(
-                      children: [
-                        _renderAvatarCircle(
-                          avatarValue: previewData,
-                          displayName: displayName,
-                          palette: palette,
-                          radius: 28,
-                          showCameraBadge: false,
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'PROFILE PHOTO & CREST STUDIO',
-                                style: TextStyle(
-                                  color: palette.accent,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 1.1,
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                'Upload from Phone or Pick a Badge',
-                                style: TextStyle(
-                                  color: palette.textPrimary,
-                                  fontSize: 15.5,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ],
+                      Row(
+                        children: [
+                          _renderAvatarCircle(
+                            avatarValue: previewData,
+                            displayName: displayName,
+                            palette: palette,
+                            radius: 28,
+                            showCameraBadge: false,
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Real Phone Photo Pickers (Gallery + Camera)
-                    Row(
-                      children: [
-                        Expanded(
-                          child: ElevatedButton.icon(
-                            onPressed: saving
-                                ? null
-                                : () => pickDevicePhoto(
-                                      ImageSource.gallery,
-                                      setModalState,
-                                    ),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor:
-                                  palette.accent.withValues(alpha: 0.14),
-                              foregroundColor: palette.accent,
-                              elevation: 0,
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                side: BorderSide(
-                                  color: palette.accent.withValues(alpha: 0.5),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'PROFILE PHOTO & CREST STUDIO',
+                                  style: TextStyle(
+                                    color: palette.accent,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 1.1,
+                                  ),
                                 ),
-                              ),
-                            ),
-                            icon: const Icon(Icons.photo_library_rounded, size: 19),
-                            label: const Text(
-                              'Gallery Photo',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 13,
-                              ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  'Upload from Phone or Pick a Badge',
+                                  style: TextStyle(
+                                    color: palette.textPrimary,
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: ElevatedButton.icon(
-                            onPressed: saving
-                                ? null
-                                : () => pickDevicePhoto(
-                                      ImageSource.camera,
-                                      setModalState,
-                                    ),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: emerald.withValues(alpha: 0.14),
-                              foregroundColor: emerald,
-                              elevation: 0,
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                side: BorderSide(
-                                  color: emerald.withValues(alpha: 0.5),
-                                ),
-                              ),
-                            ),
-                            icon: const Icon(Icons.camera_alt_rounded, size: 19),
-                            label: const Text(
-                              'Take Photo',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-
-                    Text(
-                      'OR SELECT AN ELEESA CIRCUIT BADGE',
-                      style: TextStyle(
-                        color: palette.textSecondary,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.8,
+                        ],
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final item in presets)
-                          GestureDetector(
-                            onTap: () {
-                              setModalState(() {
-                                selectedPreset = item['id'] as String;
-                                pickedBase64 = null;
-                                urlController.clear();
-                              });
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 11,
-                                vertical: 8,
+                      const SizedBox(height: 16),
+
+                      // Real Phone Photo Pickers (Gallery + Camera)
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              onPressed: saving
+                                  ? null
+                                  : () => pickDevicePhoto(
+                                        ImageSource.gallery,
+                                        setModalState,
+                                      ),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor:
+                                    palette.accent.withValues(alpha: 0.14),
+                                foregroundColor: palette.accent,
+                                elevation: 0,
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  side: BorderSide(
+                                    color:
+                                        palette.accent.withValues(alpha: 0.5),
+                                  ),
+                                ),
                               ),
-                              decoration: BoxDecoration(
-                                color: pickedBase64 == null &&
-                                        selectedPreset == item['id'] &&
-                                        urlController.text.isEmpty
-                                    ? (item['color'] as Color)
-                                        .withValues(alpha: 0.18)
-                                    : palette.canvas,
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
+                              icon: const Icon(
+                                Icons.photo_library_rounded,
+                                size: 19,
+                              ),
+                              label: const Text(
+                                'Gallery Photo',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              onPressed: saving
+                                  ? null
+                                  : () => pickDevicePhoto(
+                                        ImageSource.camera,
+                                        setModalState,
+                                      ),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: emerald.withValues(alpha: 0.14),
+                                foregroundColor: emerald,
+                                elevation: 0,
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  side: BorderSide(
+                                    color: emerald.withValues(alpha: 0.5),
+                                  ),
+                                ),
+                              ),
+                              icon: const Icon(
+                                Icons.camera_alt_rounded,
+                                size: 19,
+                              ),
+                              label: const Text(
+                                'Take Photo',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+
+                      Text(
+                        'OR SELECT AN ELEESA CIRCUIT BADGE',
+                        style: TextStyle(
+                          color: palette.textSecondary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.8,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final item in presets)
+                            GestureDetector(
+                              onTap: () {
+                                setModalState(() {
+                                  selectedPreset = item['id'] as String;
+                                  pickedBase64 = null;
+                                  urlController.clear();
+                                });
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 11,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
                                   color: pickedBase64 == null &&
                                           selectedPreset == item['id'] &&
                                           urlController.text.isEmpty
                                       ? (item['color'] as Color)
-                                      : palette.border,
+                                          .withValues(alpha: 0.18)
+                                      : palette.canvas,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: pickedBase64 == null &&
+                                            selectedPreset == item['id'] &&
+                                            urlController.text.isEmpty
+                                        ? (item['color'] as Color)
+                                        : palette.border,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 7,
+                                      backgroundColor: item['color'] as Color,
+                                    ),
+                                    const SizedBox(width: 7),
+                                    Text(
+                                      item['label'] as String,
+                                      style: TextStyle(
+                                        color: palette.textPrimary,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  CircleAvatar(
-                                    radius: 7,
-                                    backgroundColor: item['color'] as Color,
-                                  ),
-                                  const SizedBox(width: 7),
-                                  Text(
-                                    item['label'] as String,
-                                    style: TextStyle(
-                                      color: palette.textPrimary,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
                             ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller: urlController,
+                        onChanged: (_) => setModalState(() {
+                          if (urlController.text.trim().isNotEmpty) {
+                            pickedBase64 = null;
+                          }
+                        }),
+                        style:
+                            TextStyle(color: palette.textPrimary, fontSize: 13),
+                        decoration: InputDecoration(
+                          labelText: 'Or paste direct Photo URL (https://...)',
+                          labelStyle: TextStyle(
+                            color: palette.textSecondary,
+                            fontSize: 12.5,
                           ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    TextField(
-                      controller: urlController,
-                      onChanged: (_) => setModalState(() {
-                        if (urlController.text.trim().isNotEmpty) {
-                          pickedBase64 = null;
-                        }
-                      }),
-                      style: TextStyle(color: palette.textPrimary, fontSize: 13),
-                      decoration: InputDecoration(
-                        labelText: 'Or paste direct Photo URL (https://...)',
-                        labelStyle: TextStyle(
-                          color: palette.textSecondary,
-                          fontSize: 12.5,
-                        ),
-                        filled: true,
-                        fillColor: palette.canvas,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderSide: BorderSide(color: palette.border),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderSide: BorderSide(color: palette.accent),
-                          borderRadius: BorderRadius.circular(10),
+                          filled: true,
+                          fillColor: palette.canvas,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderSide: BorderSide(color: palette.border),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderSide: BorderSide(color: palette.accent),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    ElevatedButton.icon(
-                      onPressed: saving
-                          ? null
-                          : () async {
-                              setModalState(() => saving = true);
-                              final chosen = urlController.text.trim().isNotEmpty
-                                  ? urlController.text.trim()
-                                  : (pickedBase64 ?? selectedPreset);
-                              try {
-                                final saved = await _profileService.uploadAvatar(
-                                  email: widget.email,
-                                  avatarData: chosen,
-                                );
-                                if (mounted) {
-                                  setState(() => _avatarData = saved);
-                                  widget.onAvatarUpdated?.call(saved);
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      backgroundColor: palette.isDark
-                                          ? const Color(0xFF1E293B)
-                                          : const Color(0xFF0F172A),
-                                      behavior: SnackBarBehavior.floating,
-                                      content: const Text(
-                                        'Profile picture updated!',
-                                        style: TextStyle(color: Colors.white),
-                                      ),
-                                    ),
+                      const SizedBox(height: 16),
+                      ElevatedButton.icon(
+                        onPressed: saving
+                            ? null
+                            : () async {
+                                setModalState(() => saving = true);
+                                final chosen =
+                                    urlController.text.trim().isNotEmpty
+                                        ? urlController.text.trim()
+                                        : (pickedBase64 ?? selectedPreset);
+                                try {
+                                  final saved =
+                                      await _profileService.uploadAvatar(
+                                    email: widget.email,
+                                    avatarData: chosen,
                                   );
-                                }
-                                if (ctx.mounted) Navigator.pop(ctx);
-                              } catch (e) {
-                                if (mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        e
-                                            .toString()
-                                            .replaceFirst('Exception: ', ''),
+                                  if (mounted) {
+                                    setState(() => _avatarData = saved);
+                                    widget.onAvatarUpdated?.call(saved);
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        backgroundColor: palette.isDark
+                                            ? const Color(0xFF1E293B)
+                                            : const Color(0xFF0F172A),
+                                        behavior: SnackBarBehavior.floating,
+                                        content: const Text(
+                                          'Profile picture updated!',
+                                          style: TextStyle(color: Colors.white),
+                                        ),
                                       ),
-                                    ),
-                                  );
+                                    );
+                                  }
+                                  if (ctx.mounted) Navigator.pop(ctx);
+                                } catch (e) {
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          e.toString().replaceFirst(
+                                                'Exception: ',
+                                                '',
+                                              ),
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                } finally {
+                                  if (ctx.mounted) {
+                                    setModalState(() => saving = false);
+                                  }
                                 }
-                              } finally {
-                                if (ctx.mounted) {
-                                  setModalState(() => saving = false);
-                                }
-                              }
-                            },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: palette.accent,
-                        foregroundColor: palette.isDark
-                            ? const Color(0xFF061018)
-                            : Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                              },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: palette.accent,
+                          foregroundColor: palette.isDark
+                              ? const Color(0xFF061018)
+                              : Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        icon: Icon(
+                          saving
+                              ? Icons.sync_rounded
+                              : Icons.check_circle_rounded,
+                          size: 19,
+                        ),
+                        label: Text(
+                          saving
+                              ? 'Uploading Profile Picture...'
+                              : 'Save Profile Picture',
+                          style: const TextStyle(fontWeight: FontWeight.w800),
                         ),
                       ),
-                      icon: Icon(
-                        saving
-                            ? Icons.sync_rounded
-                            : Icons.check_circle_rounded,
-                        size: 19,
-                      ),
-                      label: Text(
-                        saving
-                            ? 'Uploading Profile Picture...'
-                            : 'Save Profile Picture',
-                        style: const TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            );
-          },
-        );
-      },
-    );
+              );
+            },
+          );
+        },
+      );
+    } finally {
+      urlController.dispose();
+    }
   }
 
   Widget _renderAvatarCircle({
@@ -470,10 +518,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     if (avatarValue.startsWith('http://') ||
         avatarValue.startsWith('https://')) {
-      coreAvatar = CircleAvatar(
-        radius: radius,
-        backgroundColor: palette.accent.withValues(alpha: 0.2),
-        backgroundImage: NetworkImage(avatarValue),
+      coreAvatar = ClipOval(
+        child: Container(
+          width: radius * 2,
+          height: radius * 2,
+          color: palette.accent.withValues(alpha: 0.2),
+          child: Image.network(
+            avatarValue,
+            width: radius * 2,
+            height: radius * 2,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) =>
+                _presetAvatarCircle(initial, palette.accent, radius),
+          ),
+        ),
       );
     } else if (avatarValue.startsWith('data:image')) {
       Uint8List? decoded;
@@ -565,9 +623,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
       builder: (context, _) {
         final palette = eleesaTheme.paletteForRole(widget.roleKey);
         final p = _profile ?? {};
+        final normalizedRole = widget.roleKey.toLowerCase().trim();
         final isStudent =
-            widget.roleKey == 'student' || widget.roleKey == 'executive';
-        final displayName = _val(p['full_name'] ?? widget.fullName);
+            normalizedRole == 'student' || normalizedRole == 'executive';
+        final rawName = (p['full_name'] ?? '').toString().trim();
+        final displayName =
+            rawName.isNotEmpty ? rawName : _val(widget.fullName);
 
         final blue =
             palette.isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7);

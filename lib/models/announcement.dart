@@ -1,5 +1,3 @@
-typedef JsonMap = Map<String, dynamic>;
-
 class Announcement {
   final int id;
   final String title;
@@ -7,10 +5,13 @@ class Announcement {
   final String category;
   final String authorName;
   final String authorRole;
+  final String? authorEmail;
   final String? eventDate;
-  final String createdAt;
+  final String? targetAudience;
+  final String? imageUrl;
   final int rsvpCount;
   final bool isAttending;
+  final String? createdAt;
 
   const Announcement({
     required this.id,
@@ -18,66 +19,78 @@ class Announcement {
     required this.content,
     required this.category,
     required this.authorName,
-    required this.authorRole,
+    this.authorRole = 'executive',
+    this.authorEmail,
     this.eventDate,
-    required this.createdAt,
+    this.targetAudience,
+    this.imageUrl,
     this.rsvpCount = 0,
     this.isAttending = false,
+    this.createdAt,
   });
 
-  factory Announcement.fromJson(JsonMap json, {String? currentUserEmail}) {
-    final rawId = json['id'] ?? json['notice_id'] ?? 0;
+  factory Announcement.fromJson(Map<String, dynamic> json) {
+    final rawId = json['id'];
     final parsedId =
-        rawId is int ? rawId : int.tryParse(rawId.toString()) ?? 0;
+        rawId is int ? rawId : int.tryParse(rawId?.toString() ?? '0') ?? 0;
 
-    final rawRsvp =
+    final rawCount =
         json['rsvp_count'] ?? json['rsvps'] ?? json['attendees_count'] ?? 0;
-    final parsedRsvp =
-        rawRsvp is int ? rawRsvp : int.tryParse(rawRsvp.toString()) ?? 0;
+    final parsedCount = rawCount is int
+        ? rawCount
+        : int.tryParse(rawCount?.toString() ?? '0') ?? 0;
 
-    bool attending = json['is_attending'] == true || json['rsvped'] == true;
-    final attendeesList = json['attendees'] ?? json['rsvp_emails'];
-    if (!attending &&
-        currentUserEmail != null &&
-        currentUserEmail.isNotEmpty &&
-        attendeesList is List) {
-      final lowerEmail = currentUserEmail.trim().toLowerCase();
-      attending = attendeesList
-          .any((e) => e.toString().trim().toLowerCase() == lowerEmail);
-    }
+    final rawAttending = json['is_attending'] ?? json['rsvped'] ?? false;
+    final parsedAttending = rawAttending is bool
+        ? rawAttending
+        : rawAttending.toString().toLowerCase() == 'true';
 
     return Announcement(
       id: parsedId,
-      title: (json['title'] ?? 'Department Notice').toString(),
-      content: (json['content'] ?? json['body'] ?? json['description'] ?? '')
-          .toString(),
-      category: (json['category'] ?? 'General').toString(),
-      authorName:
-          (json['author_name'] ?? json['posted_by'] ?? 'ELEESA Secretariat')
-              .toString(),
+      title: (json['title'] ?? '').toString(),
+      content: (json['content'] ?? '').toString(),
+      category: (json['category'] ?? 'Academic').toString(),
+      authorName: (json['author_name'] ?? 'ELEESA Admin').toString(),
       authorRole: (json['author_role'] ?? 'executive').toString(),
+      authorEmail: json['author_email']?.toString(),
       eventDate: json['event_date']?.toString(),
-      createdAt: (json['created_at'] ?? json['date'] ?? '').toString(),
-      rsvpCount: parsedRsvp,
-      isAttending: attending,
+      targetAudience: json['target_audience']?.toString(),
+      imageUrl: json['image_url']?.toString(),
+      rsvpCount: parsedCount,
+      isAttending: parsedAttending,
+      createdAt: json['created_at']?.toString(),
     );
   }
 
   Announcement copyWith({
+    int? id,
+    String? title,
+    String? content,
+    String? category,
+    String? authorName,
+    String? authorRole,
+    String? authorEmail,
+    String? eventDate,
+    String? targetAudience,
+    String? imageUrl,
     int? rsvpCount,
     bool? isAttending,
+    String? createdAt,
   }) {
     return Announcement(
-      id: id,
-      title: title,
-      content: content,
-      category: category,
-      authorName: authorName,
-      authorRole: authorRole,
-      eventDate: eventDate,
-      createdAt: createdAt,
+      id: id ?? this.id,
+      title: title ?? this.title,
+      content: content ?? this.content,
+      category: category ?? this.category,
+      authorName: authorName ?? this.authorName,
+      authorRole: authorRole ?? this.authorRole,
+      authorEmail: authorEmail ?? this.authorEmail,
+      eventDate: eventDate ?? this.eventDate,
+      targetAudience: targetAudience ?? this.targetAudience,
+      imageUrl: imageUrl ?? this.imageUrl,
       rsvpCount: rsvpCount ?? this.rsvpCount,
       isAttending: isAttending ?? this.isAttending,
+      createdAt: createdAt ?? this.createdAt,
     );
   }
 }
