@@ -1,4 +1,4 @@
-name: Shorebird OTA Patch (Android & iOS)
+name: Shorebird OTA Patch & iOS Release
 
 on:
   push:
@@ -8,10 +8,20 @@ on:
       - 'backend/**'
       - '**.md'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Action to run'
+        required: true
+        default: 'patch'
+        type: choice
+        options:
+          - patch
+          - release-ios
 
 jobs:
   patch-android:
     name: Patch Android (Stable)
+    if: github.event_name == 'push' || inputs.mode == 'patch'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -29,16 +39,18 @@ jobs:
       - name: Publish Android Shorebird Patch
         env:
           SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
-        run: >
+        run: >-
           shorebird patch
           --platforms=android
           --track=stable
           --release-version=latest
           --allow-asset-diffs
           --allow-native-diffs
-          shorebird patch --platforms=android --track=stable --release-version=latest --allow-asset-diffs --allow-native-diffs -- --no-tree-shake-icons
+          -- --no-tree-shake-icons
+
   patch-ios:
     name: Patch iOS (Stable)
+    if: github.event_name == 'push' || inputs.mode == 'patch'
     runs-on: macos-latest
     steps:
       - name: Checkout repository
@@ -50,12 +62,52 @@ jobs:
       - name: Publish iOS Shorebird Patch
         env:
           SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
-        run: >
+        run: >-
           shorebird patch
           --platforms=ios
           --track=stable
           --release-version=latest
           --allow-asset-diffs
           --allow-native-diffs
-          -- --no-codesign
-          shorebird patch --platforms=ios --track=stable --release-version=latest --allow-asset-diffs --allow-native-diffs -- --no-codesign --no-tree-shake-icons
+          -- --no-codesign --no-tree-shake-icons
+
+  release-ios:
+    name: Build iOS Release IPA (1.4.2+2)
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'release-ios'
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Shorebird
+        uses: shorebirdtech/setup-shorebird@v1
+
+      - name: Build Shorebird iOS Release
+        env:
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
+        run: >-
+          shorebird release ios
+          --flutter-version=3.47.9
+          --no-codesign
+          -- --no-tree-shake-icons
+
+      - name: Package Unsigned IPA for Sideloadly
+        run: |
+          mkdir -p Payload
+          if [ -d "build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app" ]; then
+            cp -r "build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app" Payload/
+          elif [ -d "build/ios/iphoneos/Runner.app" ]; then
+            cp -r "build/ios/iphoneos/Runner.app" Payload/
+          else
+            echo "Runner.app not found!"
+            find build/ios -maxdepth 4
+            exit 1
+          fi
+          zip -qry eleesa_app-1.4.2+2-unsigned.ipa Payload
+
+      - name: Upload Unsigned IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: eleesa-app-1.4.2+2-ios-ipa
+          path: eleesa_app-1.4.2+2-unsigned.ipa
+          if-no-files-found: error
