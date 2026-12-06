@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../services/cloudinary_upload_service.dart';
 import '../../services/profile_service.dart';
 import '../../widgets/shorebird_patch_badge.dart';
 import '../../theme/theme_controller.dart';
@@ -84,17 +85,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
     await _loadProfile();
   }
 
+  String _optimizeCloudinaryUrl(String rawUrl) {
+    final trimmed = rawUrl.trim();
+    if (trimmed.contains('res.cloudinary.com/') &&
+        trimmed.contains('/image/upload/') &&
+        !trimmed.contains('f_auto')) {
+      return trimmed.replaceFirst(
+        '/image/upload/',
+        '/image/upload/f_auto,q_auto/',
+      );
+    }
+    return trimmed;
+  }
+
   Future<void> _openAvatarStudio(
     EleesaPalette palette,
     String displayName,
   ) async {
+    final isCloudinaryAvatar = _avatarData.contains('res.cloudinary.com/');
     final urlController = TextEditingController(
-      text: _avatarData.startsWith('http') ? _avatarData : '',
+      text: (_avatarData.startsWith('http') && !isCloudinaryAvatar)
+          ? _avatarData
+          : '',
     );
-    String selectedPreset =
-        _avatarData.startsWith('preset:') ? _avatarData : 'preset:cyan';
-    String? pickedBase64 =
-        _avatarData.startsWith('data:image') ? _avatarData : null;
+    String? selectedPreset =
+        _avatarData.startsWith('preset:') ? _avatarData : null;
+    String? uploadedPhotoUrl = isCloudinaryAvatar ? _avatarData : null;
+    bool uploadingPhoto = false;
     bool saving = false;
 
     final presets = [
@@ -137,26 +154,51 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ImageSource source,
       StateSetter setModalState,
     ) async {
+      if (uploadingPhoto || saving) return;
       try {
         final XFile? file = await _imagePicker.pickImage(
           source: source,
-          maxWidth: 420,
-          maxHeight: 420,
-          imageQuality: 75,
+          maxWidth: 600,
+          maxHeight: 600,
+          imageQuality: 85,
         );
         if (file == null) return;
         final Uint8List bytes = await file.readAsBytes();
         if (bytes.isEmpty) return;
-        final encoded = 'data:image/jpeg;base64,${base64Encode(bytes)}';
+
+        if (bytes.lengthInBytes > 6 * 1024 * 1024) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Please select an image smaller than 6 MB.'),
+              ),
+            );
+          }
+          return;
+        }
+
+        setModalState(() => uploadingPhoto = true);
+
+        final secureUrl = await CloudinaryUploadService.uploadBytes(
+          bytes,
+          filename: file.name.isNotEmpty ? file.name : 'eleesa_avatar.jpg',
+          folder: 'eleesa_avatars',
+        );
+
         setModalState(() {
-          pickedBase64 = encoded;
+          uploadedPhotoUrl = secureUrl;
+          selectedPreset = null;
+          uploadingPhoto = false;
           urlController.clear();
         });
       } catch (e) {
+        setModalState(() => uploadingPhoto = false);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Could not access photo: $e'),
+              content: Text(
+                'Photo upload failed: ${e.toString().replaceFirst('Exception: ', '')}',
+              ),
             ),
           );
         }
@@ -176,7 +218,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             builder: (ctx, setModalState) {
               final previewData = urlController.text.trim().isNotEmpty
                   ? urlController.text.trim()
-                  : (pickedBase64 ?? selectedPreset);
+                  : (uploadedPhotoUrl ??
+                      selectedPreset ??
+                      (_avatarData.isNotEmpty ? _avatarData : 'preset:cyan'));
 
               return Padding(
                 padding: EdgeInsets.fromLTRB(
@@ -240,12 +284,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                       const SizedBox(height: 16),
 
-                      // Real Phone Photo Pickers (Gallery + Camera)
+                      // Real Phone Photo Pickers (Gallery + Camera -> Cloudinary)
                       Row(
                         children: [
                           Expanded(
                             child: ElevatedButton.icon(
-                              onPressed: saving
+                              onPressed: (saving || uploadingPhoto)
                                   ? null
                                   : () => pickDevicePhoto(
                                         ImageSource.gallery,
@@ -266,13 +310,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   ),
                                 ),
                               ),
-                              icon: const Icon(
-                                Icons.photo_library_rounded,
-                                size: 19,
-                              ),
-                              label: const Text(
-                                'Gallery Photo',
-                                style: TextStyle(
+                              icon: uploadingPhoto
+                                  ? SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: palette.accent,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.photo_library_rounded,
+                                      size: 19,
+                                    ),
+                              label: Text(
+                                uploadingPhoto
+                                    ? 'Uploading...'
+                                    : 'Gallery Photo',
+                                style: const TextStyle(
                                   fontWeight: FontWeight.w700,
                                   fontSize: 13,
                                 ),
@@ -282,7 +337,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           const SizedBox(width: 10),
                           Expanded(
                             child: ElevatedButton.icon(
-                              onPressed: saving
+                              onPressed: (saving || uploadingPhoto)
                                   ? null
                                   : () => pickDevicePhoto(
                                         ImageSource.camera,
@@ -334,20 +389,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         children: [
                           for (final item in presets)
                             GestureDetector(
-                              onTap: () {
-                                setModalState(() {
-                                  selectedPreset = item['id'] as String;
-                                  pickedBase64 = null;
-                                  urlController.clear();
-                                });
-                              },
+                              onTap: (saving || uploadingPhoto)
+                                  ? null
+                                  : () {
+                                      setModalState(() {
+                                        selectedPreset = item['id'] as String;
+                                        uploadedPhotoUrl = null;
+                                        urlController.clear();
+                                      });
+                                    },
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 11,
                                   vertical: 8,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: pickedBase64 == null &&
+                                  color: uploadedPhotoUrl == null &&
                                           selectedPreset == item['id'] &&
                                           urlController.text.isEmpty
                                       ? (item['color'] as Color)
@@ -355,7 +412,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       : palette.canvas,
                                   borderRadius: BorderRadius.circular(10),
                                   border: Border.all(
-                                    color: pickedBase64 == null &&
+                                    color: uploadedPhotoUrl == null &&
                                             selectedPreset == item['id'] &&
                                             urlController.text.isEmpty
                                         ? (item['color'] as Color)
@@ -387,9 +444,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       const SizedBox(height: 14),
                       TextField(
                         controller: urlController,
+                        enabled: !saving && !uploadingPhoto,
                         onChanged: (_) => setModalState(() {
                           if (urlController.text.trim().isNotEmpty) {
-                            pickedBase64 = null;
+                            uploadedPhotoUrl = null;
+                            selectedPreset = null;
                           }
                         }),
                         style:
@@ -418,14 +477,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                       const SizedBox(height: 16),
                       ElevatedButton.icon(
-                        onPressed: saving
+                        onPressed: (saving || uploadingPhoto)
                             ? null
                             : () async {
                                 setModalState(() => saving = true);
-                                final chosen =
-                                    urlController.text.trim().isNotEmpty
-                                        ? urlController.text.trim()
-                                        : (pickedBase64 ?? selectedPreset);
+                                final chosen = previewData;
                                 try {
                                   final saved =
                                       await _profileService.uploadAvatar(
@@ -479,15 +535,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ),
                         ),
                         icon: Icon(
-                          saving
+                          (saving || uploadingPhoto)
                               ? Icons.sync_rounded
                               : Icons.check_circle_rounded,
                           size: 19,
                         ),
                         label: Text(
-                          saving
-                              ? 'Uploading Profile Picture...'
-                              : 'Save Profile Picture',
+                          uploadingPhoto
+                              ? 'Uploading Photo to Cloudinary...'
+                              : (saving
+                                  ? 'Saving Profile Picture...'
+                                  : 'Save Profile Picture'),
                           style: const TextStyle(fontWeight: FontWeight.w800),
                         ),
                       ),
@@ -524,7 +582,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           height: radius * 2,
           color: palette.accent.withValues(alpha: 0.2),
           child: Image.network(
-            avatarValue,
+            _optimizeCloudinaryUrl(avatarValue),
             width: radius * 2,
             height: radius * 2,
             fit: BoxFit.cover,

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 class FullScreenGalleryViewer extends StatefulWidget {
@@ -13,13 +14,29 @@ class FullScreenGalleryViewer extends StatefulWidget {
     this.title = '',
   });
 
+  static String optimizeUrl(String rawUrl) {
+    final trimmed = rawUrl.trim();
+    if (trimmed.contains('res.cloudinary.com/') &&
+        trimmed.contains('/image/upload/') &&
+        !trimmed.contains('f_auto')) {
+      return trimmed.replaceFirst(
+        '/image/upload/',
+        '/image/upload/f_auto,q_auto/',
+      );
+    }
+    return trimmed;
+  }
+
   static void open(
     BuildContext context,
     List<String> urls, {
     int initialIndex = 0,
     String title = '',
   }) {
-    final valid = urls.where((u) => u.trim().isNotEmpty).toList();
+    final valid = urls
+        .map((u) => u.trim())
+        .where((u) => u.isNotEmpty && !u.startsWith('preset:'))
+        .toList();
     if (valid.isEmpty) return;
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -32,28 +49,85 @@ class FullScreenGalleryViewer extends StatefulWidget {
     );
   }
 
-  static Widget buildImage(String source, {BoxFit fit = BoxFit.cover, double? width, double? height}) {
-    if (source.startsWith('data:image')) {
-      final base64Part = source.split(',').last;
-      return Image.memory(
-        base64Decode(base64Part),
+  static Uint8List? _tryDecodeBase64(String source) {
+    try {
+      final base64Part =
+          source.contains(',') ? source.split(',').last : source;
+      return base64Decode(base64Part.replaceAll(RegExp(r'\s+'), ''));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Widget buildImage(
+    String source, {
+    BoxFit fit = BoxFit.cover,
+    double? width,
+    double? height,
+  }) {
+    final trimmed = source.trim();
+    if (trimmed.isEmpty) {
+      return const Icon(
+        Icons.broken_image_outlined,
+        color: Colors.white54,
+        size: 42,
+      );
+    }
+
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return Image.network(
+        optimizeUrl(trimmed),
         fit: fit,
         width: width,
         height: height,
-        errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined, color: Colors.white54, size: 42),
+        loadingBuilder: (context, child, progress) {
+          if (progress == null) return child;
+          return SizedBox(
+            width: width,
+            height: height,
+            child: const Center(
+              child: SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(strokeWidth: 2.2),
+              ),
+            ),
+          );
+        },
+        errorBuilder: (_, __, ___) => const Icon(
+          Icons.broken_image_outlined,
+          color: Colors.white54,
+          size: 42,
+        ),
       );
     }
-    return Image.network(
-      source,
+
+    final bytes = _tryDecodeBase64(trimmed);
+    if (bytes == null || bytes.isEmpty) {
+      return const Icon(
+        Icons.broken_image_outlined,
+        color: Colors.white54,
+        size: 42,
+      );
+    }
+
+    return Image.memory(
+      bytes,
       fit: fit,
       width: width,
       height: height,
-      errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined, color: Colors.white54, size: 42),
+      gaplessPlayback: true,
+      errorBuilder: (_, __, ___) => const Icon(
+        Icons.broken_image_outlined,
+        color: Colors.white54,
+        size: 42,
+      ),
     );
   }
 
   @override
-  State<FullScreenGalleryViewer> createState() => _FullScreenGalleryViewerState();
+  State<FullScreenGalleryViewer> createState() =>
+      _FullScreenGalleryViewerState();
 }
 
 class _FullScreenGalleryViewerState extends State<FullScreenGalleryViewer> {
@@ -65,6 +139,12 @@ class _FullScreenGalleryViewerState extends State<FullScreenGalleryViewer> {
     super.initState();
     _currentIndex = widget.initialIndex;
     _pageController = PageController(initialPage: widget.initialIndex);
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
   }
 
   @override

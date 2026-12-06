@@ -3,6 +3,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import '../../services/cloudinary_upload_service.dart';
 import '../../theme/theme_controller.dart';
 import '../../widgets/full_screen_gallery_viewer.dart';
 import '../../widgets/content_owner_actions.dart';
@@ -217,6 +218,18 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
     );
   }
 
+  String _optimizeCloudinaryUrl(String rawUrl) {
+    if (rawUrl.contains('res.cloudinary.com/') &&
+        rawUrl.contains('/image/upload/') &&
+        !rawUrl.contains('f_auto')) {
+      return rawUrl.replaceFirst(
+        '/image/upload/',
+        '/image/upload/f_auto,q_auto/',
+      );
+    }
+    return rawUrl;
+  }
+
   Uint8List? _decodeBase64Image(String raw) {
     final trimmed = raw.trim();
     if (trimmed.isEmpty || trimmed.startsWith('preset:')) return null;
@@ -225,7 +238,7 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
     }
     try {
       final b64 = trimmed.contains(',') ? trimmed.split(',').last : trimmed;
-      return base64Decode(b64);
+      return base64Decode(b64.replaceAll(RegExp(r'\s+'), ''));
     } catch (_) {
       return null;
     }
@@ -245,13 +258,14 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
         fit: BoxFit.cover,
         width: double.infinity,
         height: double.infinity,
+        gaplessPlayback: true,
         errorBuilder: (_, __, ___) =>
             _productFallbackBanner(fallbackIcon, catColor, p),
       );
     }
     if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
       return Image.network(
-        trimmed,
+        _optimizeCloudinaryUrl(trimmed),
         fit: BoxFit.cover,
         width: double.infinity,
         height: double.infinity,
@@ -300,10 +314,13 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
     final raw = '${person['avatar_data'] ?? person['avatar_url'] ?? ''}'.trim();
     final bytes = _decodeBase64Image(raw);
     ImageProvider? provider;
+    String? optimizedNetworkUrl;
+
     if (bytes != null) {
       provider = MemoryImage(bytes);
     } else if (raw.startsWith('http://') || raw.startsWith('https://')) {
-      provider = NetworkImage(raw);
+      optimizedNetworkUrl = _optimizeCloudinaryUrl(raw);
+      provider = NetworkImage(optimizedNetworkUrl);
     }
 
     final initial = name.isNotEmpty ? name[0].toUpperCase() : 'E';
@@ -332,9 +349,8 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
 
     if (!allowFullScreen || provider == null) return avatarWidget;
 
-    final fullSrc = raw.startsWith('data:image') || raw.startsWith('http')
-        ? raw
-        : 'data:image/jpeg;base64,$raw';
+    final fullSrc = optimizedNetworkUrl ??
+        (raw.startsWith('data:image') ? raw : 'data:image/jpeg;base64,$raw');
 
     return GestureDetector(
       onTap: () => FullScreenGalleryViewer.open(
@@ -922,7 +938,7 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
     );
   }
 
-  // ==================== 2. ELEESA MARKET (UP TO 3 PHOTOS + FULLSCREEN ZOOM) ====================
+  // ==================== 2. ELEESA MARKET (UP TO 3 PHOTOS + CLOUDINARY UPLOAD) ====================
   Widget _buildMarketTab(
     EleesaPalette p,
     Color accent,
@@ -1284,6 +1300,11 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
     final sellerLevel = '${item['seller_level'] ?? '300'}';
     final title = '${item['title'] ?? 'Engineering Item'}';
     final images = _extractItemImages(item);
+    final galleryImages = images
+        .map((img) => img.startsWith('http://') || img.startsWith('https://')
+            ? _optimizeCloudinaryUrl(img)
+            : img)
+        .toList();
     final canModify = _canModifyStoreItem(item);
     int activeSlide = 0;
 
@@ -1330,7 +1351,7 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
                                 itemBuilder: (_, index) => GestureDetector(
                                   onTap: () => FullScreenGalleryViewer.open(
                                     context,
-                                    images,
+                                    galleryImages,
                                     initialIndex: index,
                                     title: title,
                                   ),
@@ -1348,7 +1369,7 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
                                 child: GestureDetector(
                                   onTap: () => FullScreenGalleryViewer.open(
                                     context,
-                                    images,
+                                    galleryImages,
                                     initialIndex: activeSlide,
                                     title: title,
                                   ),
@@ -1586,8 +1607,9 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
           : 'Lab & Circuit Kits';
     }
     String condition = (existing?['condition'] ?? 'Neatly Used').toString();
-    final List<String> photoDataUris =
+    final List<String> photoUrls =
         existing != null ? _extractItemImages(existing) : <String>[];
+    bool uploadingPhotos = false;
     bool submitting = false;
 
     showDialog(
@@ -1626,14 +1648,14 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (photoDataUris.isNotEmpty) ...[
+                if (photoUrls.isNotEmpty) ...[
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(
-                      children: List.generate(photoDataUris.length, (idx) {
+                      children: List.generate(photoUrls.length, (idx) {
                         return Padding(
                           padding: EdgeInsets.only(
-                            right: idx == photoDataUris.length - 1 ? 0 : 8,
+                            right: idx == photoUrls.length - 1 ? 0 : 8,
                           ),
                           child: Stack(
                             children: [
@@ -1643,29 +1665,30 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
                                   width: 92,
                                   height: 92,
                                   child: FullScreenGalleryViewer.buildImage(
-                                    photoDataUris[idx],
+                                    photoUrls[idx],
                                     fit: BoxFit.cover,
                                   ),
                                 ),
                               ),
-                              Positioned(
-                                top: 4,
-                                right: 4,
-                                child: GestureDetector(
-                                  onTap: () => setDialogState(
-                                    () => photoDataUris.removeAt(idx),
-                                  ),
-                                  child: Container(
-                                    padding: const EdgeInsets.all(3),
-                                    decoration: const BoxDecoration(
-                                      color: Colors.black87,
-                                      shape: BoxShape.circle,
+                              if (!uploadingPhotos && !submitting)
+                                Positioned(
+                                  top: 4,
+                                  right: 4,
+                                  child: GestureDetector(
+                                    onTap: () => setDialogState(
+                                      () => photoUrls.removeAt(idx),
                                     ),
-                                    child: const Icon(Icons.close,
-                                        size: 14, color: Colors.white),
+                                    child: Container(
+                                      padding: const EdgeInsets.all(3),
+                                      decoration: const BoxDecoration(
+                                        color: Colors.black87,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: const Icon(Icons.close,
+                                          size: 14, color: Colors.white),
+                                    ),
                                   ),
                                 ),
-                              ),
                             ],
                           ),
                         );
@@ -1674,39 +1697,54 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
                   ),
                   const SizedBox(height: 8),
                 ],
-                if (photoDataUris.length < 3)
+                if (photoUrls.length < 3)
                   GestureDetector(
-                    onTap: submitting
+                    onTap: (submitting || uploadingPhotos)
                         ? null
                         : () async {
                             try {
                               final files = await FilePicker.pickFiles(
                                 type: FileType.image,
-                          
+                            
                               );
                               if (files.isEmpty) return;
-                              final remaining = 3 - photoDataUris.length;
-                              for (final file in files.take(remaining)) {
+
+                              final remaining = 3 - photoUrls.length;
+                              final selectedFiles =
+                                  files.take(remaining).toList();
+
+                              setDialogState(() => uploadingPhotos = true);
+
+                              for (final file in selectedFiles) {
                                 final bytes = await file.readAsBytes();
                                 if (bytes.isEmpty) continue;
-                                if (bytes.lengthInBytes > 6 * 1024 * 1024) {
+                                if (bytes.lengthInBytes > 8 * 1024 * 1024) {
                                   _showSnack(
-                                    'Skipped an image over 6 MB.',
+                                    'Skipped "${file.name}" (over 8 MB limit).',
                                     isError: true,
                                   );
                                   continue;
                                 }
-                                final ext =
-                                    (file.extension ?? 'jpg').toLowerCase();
-                                final mime =
-                                    ext == 'png' ? 'image/png' : 'image/jpeg';
-                                photoDataUris.add(
-                                    'data:$mime;base64,${base64Encode(bytes)}');
+                                final secureUrl =
+                                    await CloudinaryUploadService.uploadBytes(
+                                  bytes,
+                                  filename: file.name.isNotEmpty
+                                      ? file.name
+                                      : 'eleesa_market.jpg',
+                                  folder: 'eleesa_market',
+                                );
+                                photoUrls.add(secureUrl);
+                                if (ctx.mounted) setDialogState(() {});
                               }
-                              setDialogState(() {});
                             } catch (e) {
-                              _showSnack('Could not pick photo: $e',
-                                  isError: true);
+                              _showSnack(
+                                'Photo upload failed: $e',
+                                isError: true,
+                              );
+                            } finally {
+                              if (ctx.mounted) {
+                                setDialogState(() => uploadingPhotos = false);
+                              }
                             }
                           },
                     child: Container(
@@ -1719,26 +1757,49 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
                           width: 1.3,
                         ),
                       ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          EleesaColoredIcon(
-                            Icons.add_photo_alternate_rounded,
-                            color: emerald,
-                            size: 34,
-                            iconSize: 18,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Add Photos (${photoDataUris.length}/3 uploaded)',
-                            style: TextStyle(
-                              color: emerald,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
+                      child: uploadingPhotos
+                          ? Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.4,
+                                    color: emerald,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  'Uploading photo to Cloudinary...',
+                                  style: TextStyle(
+                                    color: emerald,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            )
+                          : Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                EleesaColoredIcon(
+                                  Icons.add_photo_alternate_rounded,
+                                  color: emerald,
+                                  size: 34,
+                                  iconSize: 18,
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Add Photos (${photoUrls.length}/3 uploaded)',
+                                  style: TextStyle(
+                                    color: emerald,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                        ],
-                      ),
                     ),
                   ),
                 _field(p, titleCtrl, 'Item Title (e.g. ESP32 DevKit + Sensors)'),
@@ -1792,7 +1853,9 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
           ),
           actions: [
             TextButton(
-              onPressed: submitting ? null : () => Navigator.pop(ctx),
+              onPressed: (submitting || uploadingPhotos)
+                  ? null
+                  : () => Navigator.pop(ctx),
               child: Text('Cancel', style: TextStyle(color: p.textSecondary)),
             ),
             ElevatedButton(
@@ -1803,7 +1866,7 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
                   borderRadius: BorderRadius.circular(10),
                 ),
               ),
-              onPressed: submitting
+              onPressed: (submitting || uploadingPhotos)
                   ? null
                   : () async {
                       if (titleCtrl.text.trim().isEmpty ||
@@ -1824,10 +1887,9 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
                           'condition': condition,
                           'location': locationCtrl.text.trim(),
                           'description': descCtrl.text.trim(),
-                          'image_data': photoDataUris.isNotEmpty
-                              ? photoDataUris.first
-                              : '',
-                          'image_urls': photoDataUris,
+                          'image_data':
+                              photoUrls.isNotEmpty ? photoUrls.first : '',
+                          'image_urls': photoUrls,
                           'seller_name': widget.userName,
                           'user_name': widget.userName,
                           'seller_contact': contactCtrl.text.trim(),
@@ -1870,7 +1932,9 @@ class _Wave4CommunityHubState extends State<Wave4CommunityHub>
               child: Text(
                 submitting
                     ? 'Saving...'
-                    : (isEditing ? 'Save Changes' : 'Publish Item'),
+                    : (uploadingPhotos
+                        ? 'Uploading...'
+                        : (isEditing ? 'Save Changes' : 'Publish Item')),
                 style: const TextStyle(fontWeight: FontWeight.w800),
               ),
             ),

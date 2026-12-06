@@ -1,10 +1,10 @@
-import 'dart:convert';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import '../models/announcement.dart';
 import '../services/api_service.dart';
+import '../services/cloudinary_upload_service.dart';
 import '../theme/theme_controller.dart';
 import '../widgets/electric_glass_nav.dart';
 import '../widgets/full_screen_gallery_viewer.dart';
@@ -155,7 +155,8 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
     if (!_isLoggedIn) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Sign in to your ELEESA Hub account to RSVP for events.'),
+          content:
+              Text('Sign in to your ELEESA Hub account to RSVP for events.'),
         ),
       );
       return;
@@ -230,12 +231,15 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
     final formKey = GlobalKey<FormState>();
     final titleCtrl = TextEditingController(text: existing?.title ?? '');
     final contentCtrl = TextEditingController(text: existing?.content ?? '');
-    final eventDateCtrl = TextEditingController(text: existing?.eventDate ?? '');
-    String chosenCategory = existing != null && _categories.contains(existing.category)
-        ? existing.category
-        : 'Academic';
+    final eventDateCtrl =
+        TextEditingController(text: existing?.eventDate ?? '');
+    String chosenCategory =
+        existing != null && _categories.contains(existing.category)
+            ? existing.category
+            : 'Academic';
     String chosenAudience = 'all_users';
     String? attachedImage = existing?.imageUrl;
+    bool uploadingFlyer = false;
     bool submitting = false;
 
     showModalBottomSheet<void>(
@@ -248,19 +252,56 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
             final bottomPadding = MediaQuery.of(context).viewInsets.bottom;
 
             Future<void> pickFlyer() async {
-              final picked = await _picker.pickImage(
-                source: ImageSource.gallery,
-                maxWidth: 1440,
-                imageQuality: 82,
-              );
-              if (picked == null) return;
-              final bytes = await picked.readAsBytes();
-              final mime = picked.name.toLowerCase().endsWith('.png')
-                  ? 'image/png'
-                  : 'image/jpeg';
-              setSheetState(() {
-                attachedImage = 'data:$mime;base64,${base64Encode(bytes)}';
-              });
+              if (uploadingFlyer || submitting) return;
+              try {
+                final picked = await _picker.pickImage(
+                  source: ImageSource.gallery,
+                  maxWidth: 1440,
+                  imageQuality: 85,
+                );
+                if (picked == null) return;
+                final bytes = await picked.readAsBytes();
+                if (bytes.isEmpty) return;
+
+                if (bytes.lengthInBytes > 8 * 1024 * 1024) {
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(this.context).showSnackBar(
+                    SnackBar(
+                      content: const Text('Please select an image under 8 MB.'),
+                      backgroundColor: Colors.red.shade700,
+                    ),
+                  );
+                  return;
+                }
+
+                setSheetState(() => uploadingFlyer = true);
+
+                final secureUrl = await CloudinaryUploadService.uploadBytes(
+                  bytes,
+                  filename: picked.name.isNotEmpty
+                      ? picked.name
+                      : 'eleesa_notice_flyer.jpg',
+                  folder: 'eleesa_notices',
+                );
+
+                if (!sheetContext.mounted) return;
+                setSheetState(() {
+                  attachedImage = secureUrl;
+                  uploadingFlyer = false;
+                });
+              } catch (e) {
+                if (!sheetContext.mounted) return;
+                setSheetState(() => uploadingFlyer = false);
+                if (!mounted) return;
+                ScaffoldMessenger.of(this.context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'Flyer upload failed: ${e.toString().replaceFirst('Exception: ', '')}',
+                    ),
+                    backgroundColor: Colors.red.shade700,
+                  ),
+                );
+              }
             }
 
             return Padding(
@@ -392,8 +433,9 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                             Wrap(
                               spacing: 8,
                               runSpacing: 6,
-                              children:
-                                  _categories.where((c) => c != 'All').map((cat) {
+                              children: _categories
+                                  .where((c) => c != 'All')
+                                  .map((cat) {
                                 final selected = chosenCategory == cat;
                                 final (_, catColor) = _categoryVisuals(cat);
                                 return ChoiceChip(
@@ -458,22 +500,38 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                               ),
                             ],
                             const SizedBox(height: 12),
-                            // Event Flyer / Picture Picker
+                            // Event Flyer / Picture Picker (uploads directly to Cloudinary)
                             OutlinedButton.icon(
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: p.accent,
                                 side: BorderSide(color: p.border),
-                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 12),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                               ),
-                              onPressed: pickFlyer,
-                              icon: const Icon(Icons.add_photo_alternate_rounded),
+                              onPressed: (uploadingFlyer || submitting)
+                                  ? null
+                                  : pickFlyer,
+                              icon: uploadingFlyer
+                                  ? SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: p.accent,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.add_photo_alternate_rounded),
                               label: Text(
-                                attachedImage == null
-                                    ? 'Attach Event Flyer / Poster (Optional)'
-                                    : 'Change Attached Flyer / Poster',
+                                uploadingFlyer
+                                    ? 'Uploading Flyer to Cloudinary...'
+                                    : (attachedImage == null ||
+                                            attachedImage!.trim().isEmpty
+                                        ? 'Attach Event Flyer / Poster (Optional)'
+                                        : 'Change Attached Flyer / Poster'),
                               ),
                             ),
                             if (attachedImage != null &&
@@ -490,21 +548,22 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                                       fit: BoxFit.cover,
                                     ),
                                   ),
-                                  Positioned(
-                                    top: 8,
-                                    right: 8,
-                                    child: CircleAvatar(
-                                      radius: 16,
-                                      backgroundColor: Colors.black87,
-                                      child: IconButton(
-                                        padding: EdgeInsets.zero,
-                                        icon: const Icon(Icons.close,
-                                            size: 16, color: Colors.white),
-                                        onPressed: () => setSheetState(
-                                            () => attachedImage = null),
+                                  if (!uploadingFlyer && !submitting)
+                                    Positioned(
+                                      top: 8,
+                                      right: 8,
+                                      child: CircleAvatar(
+                                        radius: 16,
+                                        backgroundColor: Colors.black87,
+                                        child: IconButton(
+                                          padding: EdgeInsets.zero,
+                                          icon: const Icon(Icons.close,
+                                              size: 16, color: Colors.white),
+                                          onPressed: () => setSheetState(
+                                              () => attachedImage = null),
+                                        ),
                                       ),
                                     ),
-                                  ),
                                 ],
                               ),
                             ],
@@ -515,7 +574,8 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                               style: TextStyle(color: p.textPrimary),
                               decoration: InputDecoration(
                                 labelText: 'Event Date (Optional)',
-                                hintText: 'Tap to pick date if this is an event',
+                                hintText:
+                                    'Tap to pick date if this is an event',
                                 hintStyle: TextStyle(
                                   color: p.textSecondary,
                                   fontSize: 12.5,
@@ -596,17 +656,20 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                             const SizedBox(height: 18),
                             ElectricGlassButton(
                               isPrimary: true,
-                              isLoading: submitting,
+                              isLoading: submitting || uploadingFlyer,
                               icon: isEditing
                                   ? Icons.save_rounded
                                   : Icons.send_rounded,
-                              label: isEditing
-                                  ? 'Save Notice Changes'
-                                  : 'Publish Notice to Grid',
+                              label: uploadingFlyer
+                                  ? 'Uploading Flyer...'
+                                  : (isEditing
+                                      ? 'Save Notice Changes'
+                                      : 'Publish Notice to Grid'),
                               accentColor: p.accent,
                               textColor: p.textPrimary,
                               surfaceColor: p.surface,
                               onPressed: () async {
+                                if (submitting || uploadingFlyer) return;
                                 if (!formKey.currentState!.validate()) return;
                                 setSheetState(() => submitting = true);
                                 try {
